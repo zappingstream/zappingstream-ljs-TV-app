@@ -1,154 +1,352 @@
-import { Lightning } from '@lightningjs/sdk';
+import { Lightning } from '@lightningjs/sdk'
+import { COLORS, TYPOGRAPHY, BORDER_RADIUS } from '../constants/colors.js'
+import { getOptimizedImageUrl } from '../utils.js'
 
 export default class InfoModal extends Lightning.Component {
-    static _template() {
-        return {
-            w: 1920,
-            h: 1080,
+  static _template() {
+    return {
+      w: 1920,
+      h: 1080,
+      rect: true,
+      color: 0xd908080a,
+      alpha: 0,
+
+      Content: {
+        mount: 0.5,
+        x: 960,
+        y: 540,
+        w: 1220,
+        h: 780,
+        rect: true,
+        color: COLORS.BG_DARK,
+        shader: {
+          type: Lightning.shaders.RoundedRectangle,
+          radius: BORDER_RADIUS.LARGE,
+          stroke: 2,
+          strokeColor: COLORS.BORDER_LIGHT,
+        },
+
+        TopAccent: {
+          x: 0,
+          y: 0,
+          w: 1220,
+          h: 6,
+          rect: true,
+          color: COLORS.NETFLIX_RED,
+        },
+
+        // Vista 1: Acerca de Zapping Stream
+        AboutView: {
+          alpha: 1,
+          Title: {
+            x: 610,
+            y: 48,
+            mountX: 0.5,
+            text: {
+              text: '¿Qué es Zapping Stream?',
+              fontSize: 42,
+              fontStyle: 'bold',
+              fontFace: TYPOGRAPHY.FONT_FAMILY,
+              textColor: COLORS.TEXT_WHITE,
+            },
+          },
+          Body: {
+            x: 76,
+            y: 132,
+            text: {
+              text: 'Zapping Stream reúne todos los canales de streaming de Argentina en un solo lugar. Nuestro objetivo es brindarle a la comunidad un punto de acceso y descubrimiento de canales y contenidos locales por fuera del algoritmo.\n\nPodés navegar las señales en vivo al instante o explorar la guía de transmisiones programadas por día, provincia y ciudad.',
+              fontSize: 24,
+              fontFace: TYPOGRAPHY.FONT_FAMILY,
+              textColor: COLORS.TEXT_LIGHT,
+              wordWrapWidth: 1068,
+              lineHeight: 36,
+            },
+          },
+          ContactBox: {
+            x: 76,
+            y: 366,
+            w: 1068,
+            h: 108,
             rect: true,
-            color: 0xcc000000, // modal-overlay (fondo oscuro semi-transparente)
-            alpha: 0, // Inicia oculto para poder animar su aparición
+            color: COLORS.BG_PANEL,
+            shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.MEDIUM },
+            ContactText: {
+              mount: 0.5,
+              x: 534,
+              y: 54,
+              text: {
+                text: '¿Querés sumar tu canal o solicitar la baja de contenido?\nEscribinos a: contacto@zappingstream.com',
+                fontSize: 23,
+                fontStyle: 'bold',
+                fontFace: TYPOGRAPHY.FONT_FAMILY,
+                textColor: COLORS.TEXT_WHITE,
+                wordWrapWidth: 1000,
+                lineHeight: 34,
+                textAlign: 'center',
+              },
+            },
+          },
+          Legal: {
+            x: 76,
+            y: 504,
+            text: {
+              text: 'Al utilizar esta aplicación aceptás los Términos de Servicio de YouTube y la Política de Privacidad de Google. Los logotipos, miniaturas, nombres y descripciones se obtienen de YouTube API Services.\n\nDirectorio independiente: no alojamos ni retransmitimos contenido propio. Todos los videos y marcas pertenecen a sus respectivos creadores.',
+              fontSize: 19,
+              fontFace: TYPOGRAPHY.FONT_FAMILY,
+              textColor: COLORS.TEXT_GRAY,
+              wordWrapWidth: 1068,
+              lineHeight: 28,
+            },
+          },
+        },
 
-            Content: {
-                mount: 0.5,
-                x: 960,
-                y: 540,
-                w: 1300,
-                h: 850,
-                rect: true,
-                color: 0xff1e1e1e, // Color de fondo del modal
-                shader: { type: Lightning.shaders.RoundedRectangle, radius: 16 },
+        // Vista 2: Ficha de Canal Individual (desde Guía de Transmisiones)
+        ChannelView: {
+          alpha: 0,
+          Avatar: {
+            x: 76,
+            y: 62,
+            w: 96,
+            h: 96,
+            alpha: 0,
+            shader: { type: Lightning.shaders.RoundedRectangle, radius: 48 },
+          },
+          Name: {
+            x: 196,
+            y: 64,
+            text: {
+              text: '',
+              fontSize: 42,
+              fontStyle: 'bold',
+              fontFace: TYPOGRAPHY.FONT_FAMILY,
+              textColor: COLORS.TEXT_WHITE,
+              maxLines: 1,
+              wordWrapWidth: 940,
+              textOverflow: 'ellipsis',
+            },
+          },
+          Meta: {
+            x: 196,
+            y: 122,
+            text: {
+              text: '',
+              fontSize: 22,
+              fontStyle: 'bold',
+              fontFace: TYPOGRAPHY.FONT_FAMILY,
+              textColor: COLORS.NETFLIX_RED,
+            },
+          },
+          Description: {
+            x: 76,
+            y: 200,
+            text: {
+              text: '',
+              fontSize: 24,
+              fontFace: TYPOGRAPHY.FONT_FAMILY,
+              textColor: COLORS.TEXT_LIGHT,
+              wordWrapWidth: 1068,
+              maxLines: 10,
+              lineHeight: 36,
+              textOverflow: 'ellipsis',
+            },
+          },
+        },
 
-                Title: {
-                    x: 650,
-                    y: 60,
-                    mountX: 0.5,
-                    text: {
-                        text: '¿Qué es Zapping Stream?',
-                        fontSize: 48,
-                        fontFace: 'Regular',
-                        textColor: 0xffffffff
-                    }
-                },
+        // Botonera inferior
+        Actions: {
+          y: 676,
+          PrimaryBtn: {
+            alpha: 0,
+            x: 370,
+            w: 230,
+            h: 56,
+            rect: true,
+            color: COLORS.NETFLIX_RED,
+            shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.MEDIUM },
+            Label: {
+              mount: 0.5,
+              x: 115,
+              y: 29,
+              text: {
+                text: '▶  Ver canal',
+                fontSize: 22,
+                fontStyle: 'bold',
+                fontFace: TYPOGRAPHY.FONT_FAMILY,
+                textColor: COLORS.TEXT_WHITE,
+              },
+            },
+          },
+          CloseBtn: {
+            x: 495,
+            w: 230,
+            h: 56,
+            rect: true,
+            color: COLORS.FOCUS_WHITE,
+            shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.MEDIUM },
+            Label: {
+              mount: 0.5,
+              x: 115,
+              y: 29,
+              text: {
+                text: 'Volver',
+                fontSize: 22,
+                fontStyle: 'bold',
+                fontFace: TYPOGRAPHY.FONT_FAMILY,
+                textColor: COLORS.BG_BLACK,
+              },
+            },
+          },
+        },
+      },
+    }
+  }
 
-                Body: {
-                    x: 80,
-                    y: 150,
-                    text: {
-                        // Unimos los párrafos con saltos de línea (\n)
-                        text: 'Zapping Stream reúne todos los canales de streaming de Argentina en un solo lugar. El objetivo es brindarle a la comunidad un punto de acceso de descubrimiento de canales y contenido por fuera del algoritmo.\n\nEl sitio interactúa directo con YouTube: si se hace click en una tarjeta, el sitio enlaza directo al video o canal de Youtube. El sitio también permite buscar canales por nombre o ciudad.\n\nSe puede visualizar por canal o por transmisiones programadas. Nuestro propósito es facilitar el descubrimiento de contenido local y promover la visibilidad de todos los creadores y medios independientes.',
-                        fontSize: 28,
-                        fontFace: 'Regular',
-                        textColor: 0xddffffff,
-                        wordWrapWidth: 1140,
-                        lineHeight: 40
-                    }
-                },
+  _construct() {
+    this._mode = 'about' // 'about' | 'channel'
+    this._btnIndex = 0 // 0 = PrimaryBtn (si channel), 1 = CloseBtn
+    this._channel = null
+    this._onPlayChannel = null
+  }
 
-                Contact: {
-                    x: 650,
-                    y: 470,
-                    mountX: 0.5,
-                    text: {
-                        text: 'Si tu canal no aparece en la lista y querés sumarlo, o si deseás solicitar\nla baja de tu contenido, escribinos a: contacto@zappingstream.com',
-                        fontSize: 26,
-                        fontFace: 'Regular',
-                        textColor: 0xfffbb03b, // Color de acento
-                        wordWrapWidth: 1140,
-                        lineHeight: 40,
-                        textAlign: 'center'
-                    }
-                },
+  _init() {
+    this.tag('Content.ChannelView.Avatar').on('txLoaded', () => {
+      this.tag('Content.ChannelView.Avatar').alpha = 1
+    })
+    this.tag('Content.ChannelView.Avatar').on('txError', () => {
+      this.tag('Content.ChannelView.Avatar').alpha = 0
+    })
+  }
 
-                Legal: {
-                    x: 80,
-                    y: 600,
-                    text: {
-                        text: 'Al utilizar este sitio, aceptas los Términos de Servicio de YouTube y la Política de Privacidad de Google. Los logos, miniaturas, nombres y descripciones son extraídos directamente de YouTube API Services.\n\nEste sitio es un directorio de canales independiente. No alojamos ni retransmitimos contenido propio. Todos los videos, marcas y logotipos son propiedad exclusiva de sus respectivos creadores y se visualizan a través del reproductor oficial de YouTube.',
-                        fontSize: 22,
-                        fontFace: 'Regular',
-                        textColor: 0xffaaaaaa,
-                        wordWrapWidth: 1140,
-                        lineHeight: 32
-                    }
-                },
+  set onClose(callback) {
+    this._onCloseCallback = callback
+  }
 
-                // Nuestro botón de "Volver"
-                Button: {
-                    x: 650,
-                    y: 750,
-                    mountX: 0.5,
-                    w: 240,
-                    h: 60,
-                    rect: true,
-                    color: 0xff444444, // Fondo del botón por defecto
-                    shader: { type: Lightning.shaders.RoundedRectangle, radius: 8 },
-                    Text: {
-                        mount: 0.5,
-                        x: 120,
-                        y: 30,
-                        text: {
-                            text: 'Volver',
-                            fontSize: 28,
-                            fontFace: 'Regular',
-                            textColor: 0xffffffff
-                        }
-                    }
-                }
-            }
-        };
+  set modalData(data) {
+    if (!data || !data.channel) {
+      this._mode = 'about'
+      this._channel = null
+      this._onPlayChannel = null
+      this._btnIndex = 1
+      this.tag('Content.AboutView').alpha = 1
+      this.tag('Content.ChannelView').alpha = 0
+      this.tag('Content.Actions.PrimaryBtn').alpha = 0
+      this.tag('Content.Actions.CloseBtn').x = 495
+      this._updateButtonsVisual()
+      return
     }
 
-    // Equivalente al "props.onClose"
-    set onClose(callback) {
-        this._onCloseCallback = callback;
+    this._mode = 'channel'
+    this._channel = data.channel
+    this._onPlayChannel = data.onPlayChannel
+    this._btnIndex = 0
+
+    const ch = data.channel
+    const activesCount = ch.Actives ? Object.keys(ch.Actives).length : 0
+    const upcomingCount = ch.Upcoming ? Object.keys(ch.Upcoming).length : 0
+
+    this.tag('Content.AboutView').alpha = 0
+    this.tag('Content.ChannelView').alpha = 1
+
+    const avatarSrc = ch.ChannelImgUrl ? getOptimizedImageUrl(ch.ChannelImgUrl, 160) : ''
+    if (avatarSrc) {
+      this.tag('Content.ChannelView.Avatar').alpha = 0.001
+      this.tag('Content.ChannelView.Avatar').src = avatarSrc
+      this.tag('Content.ChannelView.Name').x = 196
+      this.tag('Content.ChannelView.Meta').x = 196
+    } else {
+      this.tag('Content.ChannelView.Avatar').alpha = 0
+      this.tag('Content.ChannelView.Name').x = 76
+      this.tag('Content.ChannelView.Meta').x = 76
     }
 
-    // Cuando el modal pasa a estar activo (se muestra en pantalla)
-    _active() {
-        this.patch({
-            smooth: { alpha: 1 } // Fade In suave
-        });
-    }
+    this.tag('Content.ChannelView.Name').text.text = ch.ChannelName || ''
 
-    // Cuando el componente pasa a estar inactivo (se oculta)
-    _inactive() {
-        this.alpha = 0;
+    const metaParts = []
+    if (activesCount > 0) metaParts.push('● EN VIVO AHORA')
+    else metaParts.push('ON DEMAND')
+    if (ch.ChannelCity) {
+      metaParts.push(
+        data.provinceName && data.provinceName !== ch.ChannelCity
+          ? `📍 ${ch.ChannelCity}, ${data.provinceName}`
+          : `📍 ${ch.ChannelCity}`,
+      )
     }
+    if (upcomingCount > 0) metaParts.push(`${upcomingCount} próximas en guía`)
 
-    // === Manejo del Control Remoto ===
+    this.tag('Content.ChannelView.Meta').text.text = metaParts.join('   •   ')
+    this.tag('Content.ChannelView.Description').text.text =
+      ch.ChannelDescription || 'Sin descripción disponible para este canal.'
 
-    // Este método captura el foco general del componente
-    _getFocused() {
-        return this;
+    this.tag('Content.Actions.PrimaryBtn').patch({
+      alpha: 1,
+      x: 350,
+      w: 250,
+      Label: {
+        x: 125,
+        text: { text: activesCount > 0 ? '▶  Ver en vivo' : '📅  Transmisiones' },
+      },
+    })
+    this.tag('Content.Actions.CloseBtn').x = 625
+    this._updateButtonsVisual()
+  }
+
+  _updateButtonsVisual() {
+    const primaryFocused = this._mode === 'channel' && this._btnIndex === 0
+    const closeFocused = this._mode !== 'channel' || this._btnIndex === 1
+
+    this.tag('Content.Actions.PrimaryBtn').patch({
+      color: primaryFocused ? COLORS.FOCUS_WHITE : COLORS.NETFLIX_RED,
+      Label: {
+        text: { textColor: primaryFocused ? COLORS.BG_BLACK : COLORS.TEXT_WHITE },
+      },
+    })
+
+    this.tag('Content.Actions.CloseBtn').patch({
+      color: closeFocused ? COLORS.FOCUS_WHITE : COLORS.BG_PANEL,
+      Label: {
+        text: { textColor: closeFocused ? COLORS.BG_BLACK : COLORS.TEXT_WHITE },
+      },
+    })
+  }
+
+  _handleLeft() {
+    if (this._mode === 'channel' && this._btnIndex === 1) {
+      this._btnIndex = 0
+      this._updateButtonsVisual()
     }
+    return true
+  }
 
-    // Se dispara cuando el usuario aprieta la tecla OK/Enter
-    _handleEnter() {
-        if (this._onCloseCallback) this._onCloseCallback();
+  _handleRight() {
+    if (this._mode === 'channel' && this._btnIndex === 0) {
+      this._btnIndex = 1
+      this._updateButtonsVisual()
     }
+    return true
+  }
 
-    // Se dispara cuando el usuario aprieta la tecla Atrás/Back
-    _handleBack() {
-        if (this._onCloseCallback) this._onCloseCallback();
-        return true;
+  _handleEnter() {
+    if (this._mode === 'channel' && this._btnIndex === 0 && this._channel && this._onPlayChannel) {
+      const targetChannel = this._channel
+      const playFn = this._onPlayChannel
+      if (this._onCloseCallback) this._onCloseCallback()
+      playFn(targetChannel)
+      return true
     }
+    if (this._onCloseCallback) this._onCloseCallback()
+    return true
+  }
 
-    // Efecto visual de "Seleccionado" sobre el botón Volver
-    _focus() {
-        this.tag('Button').patch({
-            color: 0xfffbb03b, // Cambia al color de acento
-            Text: { text: { textColor: 0xff000000 } }, // Texto negro
-            smooth: { scale: 1.05 } // Se agranda un poquito
-        });
-    }
+  _handleBack() {
+    if (this._onCloseCallback) this._onCloseCallback()
+    return true
+  }
 
-    // Efecto visual cuando pierde el foco (en este caso, cuando se cierra)
-    _unfocus() {
-        this.tag('Button').patch({
-            color: 0xff444444,
-            Text: { text: { textColor: 0xffffffff } },
-            smooth: { scale: 1.0 }
-        });
-    }
+  _focus() {
+    this._updateButtonsVisual()
+  }
+
+  _getFocused() {
+    return this
+  }
 }

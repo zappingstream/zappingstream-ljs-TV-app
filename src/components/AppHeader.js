@@ -1,190 +1,327 @@
-import { Lightning, Utils } from '@lightningjs/sdk';
-import { COLORS, TYPOGRAPHY, BORDER_RADIUS } from '../constants/colors.js';
+import { Lightning, Utils } from '@lightningjs/sdk'
+import { COLORS, TYPOGRAPHY, BORDER_RADIUS } from '../constants/colors.js'
 
-// Sub-componente interno que simula ser un botón, input o select
-class HeaderButton extends Lightning.Component {
-    static _template() {
-        return {
-            rect: true,
-            color: COLORS.BG_PANEL,
-            shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.MEDIUM },
-            Label: {
-                mount: 0.5,
-                text: {
-                    text: '',
-                    fontSize: TYPOGRAPHY.FONT_SIZE_NORMAL,
-                    fontFace: TYPOGRAPHY.FONT_FAMILY,
-                    textColor: COLORS.TEXT_WHITE,
-                    textOverflow: 'ellipsis',
-                }
-            }
-        };
+class NavPill extends Lightning.Component {
+  static _template() {
+    return {
+      h: 50,
+      rect: true,
+      color: COLORS.TRANSPARENT,
+      shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.MEDIUM },
+      Label: {
+        mount: 0.5,
+        text: {
+          text: '',
+          fontSize: TYPOGRAPHY.FONT_SIZE_NORMAL,
+          fontFace: TYPOGRAPHY.FONT_FAMILY,
+          textColor: COLORS.TEXT_LIGHT,
+          maxLines: 1,
+          textOverflow: 'ellipsis',
+        },
+      },
+      ActiveBar: {
+        alpha: 0,
+        rect: true,
+        h: 4,
+        y: 46,
+        color: COLORS.NETFLIX_RED,
+      },
+    }
+  }
+
+  _init() {
+    this._syncGeometry()
+    this._updateAppearance()
+  }
+
+  _syncGeometry() {
+    const width = this.w || 160
+    this.tag('Label').patch({
+      x: width / 2,
+      y: 26,
+      text: {
+        wordWrapWidth: width > 24 ? width - 24 : width,
+      },
+    })
+    this.tag('ActiveBar').patch({
+      x: Math.round(width * 0.18),
+      w: Math.round(width * 0.64),
+    })
+  }
+
+  set label(v) {
+    this.tag('Label').text.text = v
+  }
+
+  set variant(v) {
+    this._variant = v // 'tab' | 'filter' | 'action'
+    this._updateAppearance()
+  }
+
+  set isActive(v) {
+    this._isActiveFlag = Boolean(v)
+    this._updateAppearance()
+  }
+
+  _updateAppearance() {
+    const focused = this.hasFocus()
+    const isTab = this._variant === 'tab'
+
+    if (focused) {
+      this.patch({
+        color: COLORS.FOCUS_WHITE,
+        Label: {
+          text: {
+            textColor: COLORS.BG_BLACK,
+            fontStyle: 'bold',
+          },
+        },
+        ActiveBar: {
+          alpha: this._isActiveFlag && isTab ? 1 : 0,
+        },
+      })
+      return
     }
 
-    set label(v) {
-        this.tag('Label').text.text = v;
+    if (isTab) {
+      this.patch({
+        color: COLORS.TRANSPARENT,
+        Label: {
+          text: {
+            textColor: this._isActiveFlag ? COLORS.TEXT_WHITE : COLORS.TEXT_GRAY,
+            fontStyle: this._isActiveFlag ? 'bold' : 'normal',
+          },
+        },
+        ActiveBar: {
+          alpha: this._isActiveFlag ? 1 : 0,
+        },
+      })
+      return
     }
 
-    _init() {
-        // Asignamos las medidas de forma segura una vez que el componente existe
-        this.tag('Label').patch({
-            x: this.w / 2,
-            y: (this.h / 2) + 2,
-            text: {
-                wordWrapWidth: this.w > 20 ? this.w - 20 : 0
-            }
-        });
-    }
+    // Filtros y acciones rápidas
+    this.patch({
+      color: this._isActiveFlag ? 0xff2c1215 : COLORS.BG_PANEL,
+      Label: {
+        text: {
+          textColor: this._isActiveFlag ? COLORS.TEXT_WHITE : COLORS.TEXT_LIGHT,
+          fontStyle: this._isActiveFlag ? 'bold' : 'normal',
+        },
+      },
+      ActiveBar: {
+        alpha: this._isActiveFlag ? 1 : 0,
+      },
+    })
+  }
 
-    set isActive(v) {
-        this._isActiveFlag = v;
-        this._updateAppearance();
-    }
+  _focus() {
+    this._updateAppearance()
+  }
 
-    _updateAppearance() {
-        if (this.hasFocus()) {
-            this.patch({
-                color: COLORS.ACCENT_BLUE,
-                Label: { text: { textColor: COLORS.BG_BLACK } },
-                smooth: { scale: 1.05 }
-            });
-        } else if (this._isActiveFlag) {
-            this.patch({
-                color: COLORS.BORDER_LIGHT,
-                Label: { text: { textColor: COLORS.ACCENT_BLUE } },
-                smooth: { scale: 1.0 }
-            });
-        } else {
-            this.patch({
-                color: COLORS.BG_PANEL,
-                Label: { text: { textColor: COLORS.TEXT_WHITE } },
-                smooth: { scale: 1.0 }
-            });
-        }
-    }
+  _unfocus() {
+    this._updateAppearance()
+  }
 
-    _focus() {
-        this._updateAppearance();
-    }
-
-    _unfocus() {
-        this._updateAppearance();
-    }
-
-    // Al presionar Enter, avisa al padre (AppHeader) qué botón fue presionado
-    _handleEnter() {
-        this.fireAncestors('$onHeaderAction', this.ref);
-    }
+  _handleEnter() {
+    this.fireAncestors('$onHeaderAction', this.ref)
+    return true
+  }
 }
 
 export default class AppHeader extends Lightning.Component {
-    static _template() {
-        return {
-            w: 1920,
-            h: 220,
-            rect: true,
-            color: COLORS.TRANSPARENT,
-
-            Logo: {
-                x: 60,
-                y: 0,
-                w: 220,
-                h: 220,
-                src: Utils.asset('images/logo.png'),
-            },
-
-            // Controles de navegación de cabecera alineados horizontalmente
-            Controls: {
-                x: 350,
-                y: 30,
-                Search: { type: HeaderButton, ref: 'Search', w: 260, h: 60 },
-                Province: { type: HeaderButton, ref: 'Province', x: 280, w: 240, h: 60 },
-                City: { type: HeaderButton, ref: 'City', x: 540, w: 240, h: 60 },
-                ModeCards: { type: HeaderButton, ref: 'ModeCards', x: 800, w: 160, h: 60 },
-                ModeGrid: { type: HeaderButton, ref: 'ModeGrid', x: 980, w: 220, h: 60 }
-            }
-        };
+  static _template() {
+    return {
+      w: 1920,
+      h: 96,
+      Backdrop: {
+        w: 1920,
+        h: 96,
+        rect: true,
+        color: 0xf20e0e12,
+      },
+      BottomHairline: {
+        y: 95,
+        w: 1920,
+        h: 1,
+        rect: true,
+        color: 0x22ffffff,
+      },
+      Logo: {
+        x: 64,
+        y: 10,
+        w: 124,
+        h: 76,
+        src: Utils.asset('images/logo.png'),
+      },
+      Controls: {
+        x: 0,
+        y: 23,
+        ModeCards: {
+          type: NavPill,
+          ref: 'ModeCards',
+          x: 216,
+          w: 132,
+          variant: 'tab',
+        },
+        ModeGrid: {
+          type: NavPill,
+          ref: 'ModeGrid',
+          x: 358,
+          w: 214,
+          variant: 'tab',
+        },
+        Sep1: {
+          x: 588,
+          y: 11,
+          w: 1,
+          h: 28,
+          rect: true,
+          color: 0x33ffffff,
+        },
+        Search: {
+          type: NavPill,
+          ref: 'Search',
+          x: 608,
+          w: 256,
+          variant: 'filter',
+        },
+        Province: {
+          type: NavPill,
+          ref: 'Province',
+          x: 878,
+          w: 266,
+          variant: 'filter',
+        },
+        City: {
+          type: NavPill,
+          ref: 'City',
+          x: 1158,
+          w: 252,
+          variant: 'filter',
+        },
+        Refresh: {
+          type: NavPill,
+          ref: 'Refresh',
+          x: 1506,
+          w: 190,
+          variant: 'action',
+        },
+        Info: {
+          type: NavPill,
+          ref: 'Info',
+          x: 1710,
+          w: 146,
+          variant: 'action',
+        },
+      },
     }
+  }
 
-    _construct() {
-        this._index = 0; // Índice de foco horizontal
-        this._controls = ['Search', 'Province', 'City', 'ModeCards', 'ModeGrid'];
+  _construct() {
+    this._index = 0
+    this._controls = ['ModeCards', 'ModeGrid', 'Search', 'Province', 'City', 'Refresh', 'Info']
+    this._hasCities = true
+    this._isRefreshing = false
+  }
+
+  set config(data) {
+    const {
+      searchText,
+      viewMode,
+      selectedProvince,
+      selectedCity,
+      cities,
+      isRefreshing,
+      callbacks,
+    } = data
+
+    this._callbacks = callbacks || {}
+    this._isRefreshing = Boolean(isRefreshing)
+
+    this.tag('Controls.ModeCards').label = 'Inicio'
+    this.tag('Controls.ModeCards').isActive = viewMode === 'cards'
+
+    this.tag('Controls.ModeGrid').label = 'Transmisiones'
+    this.tag('Controls.ModeGrid').isActive = viewMode === 'grid'
+
+    this.tag('Controls.Search').label = searchText ? `🔍 "${searchText}"` : '🔍 Buscar'
+    this.tag('Controls.Search').isActive = Boolean(searchText)
+
+    this.tag('Controls.Province').label = selectedProvince
+      ? `📍 ${selectedProvince}`
+      : 'Provincia: Todas'
+    this.tag('Controls.Province').isActive = Boolean(selectedProvince)
+
+    this.tag('Controls.City').label = selectedCity ? `📍 ${selectedCity}` : 'Ciudad: Todas'
+    this.tag('Controls.City').isActive = Boolean(selectedCity)
+
+    this._hasCities = Boolean(cities && cities.length > 0)
+    this.tag('Controls.City').alpha = this._hasCities ? 1 : 0.4
+
+    this.tag('Controls.Refresh').label = this._isRefreshing ? '↻ Cargando...' : '↻ Actualizar'
+    this.tag('Controls.Refresh').alpha = this._isRefreshing ? 0.55 : 1
+
+    this.tag('Controls.Info').label = 'ℹ Info'
+  }
+
+  _handleLeft() {
+    if (this._index > 0) {
+      this._index--
+      if (this._controls[this._index] === 'City' && !this._hasCities && this._index > 0) {
+        this._index--
+      }
+      this._refocus()
+      return true
     }
+    return false
+  }
 
-    // Equivalente a recibir los "props" de React
-    set config(data) {
-        const { searchText, viewMode, selectedProvince, selectedCity, provinces, cities, callbacks } = data;
-
-        this._callbacks = callbacks || {};
-
-        this.tag('Controls.Search').label = searchText ? `🔍 ${searchText}` : '🔍 Buscar canal...';
-        this.tag('Controls.Province').label = selectedProvince ? `Prov: ${selectedProvince}` : 'Provincia: Todas';
-        this.tag('Controls.City').label = selectedCity ? `Ciudad: ${selectedCity}` : 'Ciudad: Todas';
-
-        // Deshabilitar visualmente o no la ciudad si el arreglo está vacío
-        this._hasCities = cities && cities.length > 0;
-        this.tag('Controls.City').alpha = this._hasCities ? 1 : 0.5;
-
-        this.tag('Controls.ModeCards').label = 'Canales';
-        this.tag('Controls.ModeCards').isActive = viewMode === 'cards';
-
-        this.tag('Controls.ModeGrid').label = 'Transmisiones';
-        this.tag('Controls.ModeGrid').isActive = viewMode === 'grid';
+  _handleRight() {
+    if (this._index < this._controls.length - 1) {
+      this._index++
+      if (
+        this._controls[this._index] === 'City' &&
+        !this._hasCities &&
+        this._index < this._controls.length - 1
+      ) {
+        this._index++
+      }
+      this._refocus()
+      return true
     }
+    return false
+  }
 
-    // --- Manejo del Foco Horizontal ---
-    _handleLeft() {
-        if (this._index > 0) {
-            this._index--;
-            // Si estamos retrocediendo y "City" está deshabilitado, lo saltamos
-            if (this._controls[this._index] === 'City' && !this._hasCities) {
-                this._index--;
-            }
-            this._refocus();
-            return true;
-        }
-        return false; // Permite que el contenedor superior atrape la flecha izquierda si hiciera falta
+  _getFocused() {
+    const controlRef = this._controls[this._index]
+    return this.tag(`Controls.${controlRef}`)
+  }
+
+  $onHeaderAction(ref) {
+    if (!this._callbacks) return
+
+    switch (ref) {
+      case 'ModeCards':
+        if (this._callbacks.onViewModeChange) this._callbacks.onViewModeChange('cards')
+        break
+      case 'ModeGrid':
+        if (this._callbacks.onViewModeChange) this._callbacks.onViewModeChange('grid')
+        break
+      case 'Search':
+        if (this._callbacks.onSearchClick) this._callbacks.onSearchClick()
+        break
+      case 'Province':
+        if (this._callbacks.onProvinceClick) this._callbacks.onProvinceClick()
+        break
+      case 'City':
+        if (this._hasCities && this._callbacks.onCityClick) this._callbacks.onCityClick()
+        break
+      case 'Refresh':
+        if (!this._isRefreshing && this._callbacks.onRefresh) this._callbacks.onRefresh()
+        break
+      case 'Info':
+        if (this._callbacks.onShowInfo) this._callbacks.onShowInfo()
+        break
     }
-
-    _handleRight() {
-        if (this._index < this._controls.length - 1) {
-            this._index++;
-            // Si avanzamos y "City" está deshabilitado, lo saltamos
-            if (this._controls[this._index] === 'City' && !this._hasCities) {
-                this._index++;
-            }
-            this._refocus();
-            return true;
-        }
-        return false;
-    }
-
-    // Le dice a Lightning JS a qué control darle el estado _focus()
-    _getFocused() {
-        const controlRef = this._controls[this._index];
-        return this.tag(`Controls.${controlRef}`);
-    }
-
-    // --- Receptor de Eventos (Simulación de onClick) ---
-    $onHeaderAction(ref) {
-        if (!this._callbacks) return;
-
-        switch (ref) {
-            case 'Search':
-                if (this._callbacks.onSearchClick) this._callbacks.onSearchClick();
-                break;
-            case 'Province':
-                if (this._callbacks.onProvinceClick) this._callbacks.onProvinceClick();
-                break;
-            case 'City':
-                if (this._hasCities && this._callbacks.onCityClick) this._callbacks.onCityClick();
-                break;
-            case 'ModeCards':
-                if (this._callbacks.onViewModeChange) this._callbacks.onViewModeChange('cards');
-                break;
-            case 'ModeGrid':
-                if (this._callbacks.onViewModeChange) this._callbacks.onViewModeChange('grid');
-                break;
-        }
-    }
+  }
 }

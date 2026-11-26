@@ -1,195 +1,191 @@
-import { Lightning } from '@lightningjs/sdk';
+import { Lightning } from '@lightningjs/sdk'
+import { COLORS, TYPOGRAPHY, BORDER_RADIUS } from '../constants/colors.js'
+import { getOptimizedImageUrl } from '../utils.js'
 
 export default class VideoCard extends Lightning.Component {
-    static _template() {
-        return {
-            w: 280, // Candado base para grilla normal
-            h: 175, // Aspect ratio 16:10
-            rect: true,
-            color: 0xff111111, // var(--bg-black)
-            clipping: true, // Evita que la imagen se salga de los bordes
-            shader: { type: Lightning.shaders.RoundedRectangle, radius: 8 },
+  static _template() {
+    return {
+      w: 340,
+      h: 191,
+      rect: true,
+      color: COLORS.BG_CARD,
+      clipping: true,
 
-            Fallback: {
-                w: w => w - 24, // Achicamos 12px de cada lado
-                h: h => h - 24,
-                x: 12,
-                y: 12,
-                rect: true,
-                color: 0xff333333, // Fondo gris del fallback
-                shader: { type: Lightning.shaders.RoundedRectangle, radius: 6 }, // Le damos bordes redondeados internos
-            },
+      Fallback: {
+        w: (w) => w,
+        h: (h) => h,
+        rect: true,
+        color: 0xff22222a,
+        Initials: {
+          mount: 0.5,
+          x: (w) => w / 2,
+          y: (h) => h / 2,
+          text: {
+            text: '',
+            fontSize: 42,
+            fontStyle: 'bold',
+            fontFace: TYPOGRAPHY.FONT_FAMILY,
+            textColor: 0x44ffffff,
+          },
+        },
+      },
 
-            Image: {
-                w: w => w - 24,
-                h: h => h - 24,
-                x: 12,
-                y: 12,
-                alpha: 1, // DEBE iniciar en 1 para que WebGL fuerce la descarga de la textura
-                shader: { type: Lightning.shaders.RoundedRectangle, radius: 6 },
-            },
+      Image: {
+        w: (w) => w,
+        h: (h) => h,
+        alpha: 0.001,
+      },
 
-            Badge: {
-                mountX: 1,
-                mountY: 1,
-                x: w => w - 20, // Empujamos el cartelito de 'En Vivo' hacia adentro
-                y: h => h - 20,
-                rect: true,
-                color: 0x00000000, // Transparente por defecto
-                alpha: 0,
-                shader: { type: Lightning.shaders.RoundedRectangle, radius: 4 },
+      BottomScrim: {
+        x: 0,
+        y: (h) => h - 52,
+        w: (w) => w,
+        h: 52,
+        rect: true,
+        colorTop: 0x00000000,
+        colorBottom: 0xb8000000,
+      },
 
-                Dot: {
-                    w: 6, h: 6,
-                    x: 8, mountY: 0.5, y: 13,
-                    rect: true,
-                    color: 0xffffffff,
-                    shader: { type: Lightning.shaders.RoundedRectangle, radius: 3 },
-                    alpha: 0 // Oculto por defecto
-                },
-                Text: {
-                    x: 8, // Dinámico si hay punto
-                    mountY: 0.5, y: 14, // Compensación visual vertical
-                    text: {
-                        text: '',
-                        fontSize: 14, // Equivalente a 0.75rem
-                        fontFace: 'Regular',
-                        textColor: 0xffffffff,
-                    }
-                }
-            }
-        };
+      Badge: {
+        mountX: 1,
+        mountY: 1,
+        x: (w) => w - 10,
+        y: (h) => h - 10,
+        h: 24,
+        w: 90,
+        rect: true,
+        color: COLORS.LIVE_BADGE,
+        alpha: 0,
+        shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.SMALL },
+
+        Dot: {
+          w: 6,
+          h: 6,
+          x: 8,
+          mountY: 0.5,
+          y: 12,
+          rect: true,
+          color: COLORS.TEXT_WHITE,
+          alpha: 0,
+        },
+        Text: {
+          x: 8,
+          mountY: 0.5,
+          y: 13,
+          text: {
+            text: '',
+            fontSize: 13,
+            fontStyle: 'bold',
+            fontFace: TYPOGRAPHY.FONT_FAMILY,
+            textColor: COLORS.TEXT_WHITE,
+          },
+        },
+      },
+    }
+  }
+
+  _init() {
+    this.tag('Image').on('txLoaded', () => {
+      this.tag('Image').alpha = 1
+      this.tag('Fallback').alpha = 0
+    })
+
+    this.tag('Image').on('txError', () => {
+      this._showFallbackOnly()
+    })
+  }
+
+  _showFallbackOnly() {
+    this.tag('Image').alpha = 0
+    this.tag('Fallback').alpha = 1
+    // Nota clave para TV: NO disparamos re-renderizados ni borrados de la grilla en tiempo de WebGL.
+    // Los borrados ya ocurrieron previamente en channelService antes de montar la vista.
+    if (typeof this.onImageError === 'function') {
+      this.onImageError()
+    }
+  }
+
+  set item(data) {
+    if (!data) return
+
+    const oldSrc = this._finalSrc
+    this._fallbackText = data.fallbackText || data.altText || ''
+    this.onClick = data.onClick
+    this.onImageError = data.onImageError
+
+    const initials = this._fallbackText
+      ? this._fallbackText
+          .trim()
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((w) => w.charAt(0).toUpperCase())
+          .join('')
+      : 'TV'
+    this.tag('Fallback.Initials').text.text = initials
+
+    const nextSrc = data.imageUrl ? getOptimizedImageUrl(data.imageUrl, 380, data.cacheKey) : ''
+
+    if (nextSrc) {
+      if (oldSrc !== nextSrc || !this.tag('Image').src) {
+        this._finalSrc = nextSrc
+        this.tag('Fallback').alpha = 1
+        this.tag('Image').alpha = 0.001
+        this.tag('Image').src = nextSrc
+      }
+    } else {
+      this._finalSrc = ''
+      this._showFallbackOnly()
     }
 
-    _init() {
-        // Escuchar error en la carga de la imagen
-        this.tag('Image').on('txError', () => {
-            this._handleImageError();
-        });
+    this._updateBadge(data)
+  }
 
-        // Escuchar cuando la imagen carga exitosamente
-        this.tag('Image').on('txLoaded', () => {
-            // Si está todo bien, mostramos la imagen
-            this.tag('Image').alpha = 1;
-            this.tag('Fallback').alpha = 0;
-        });
+  _updateBadge({ isLive, isPremiere, isPast, isUpcoming }) {
+    const badge = this.tag('Badge')
+    const label = this.tag('Badge.Text')
+    const dot = this.tag('Badge.Dot')
+
+    let text = ''
+    let hasDot = false
+    let bgColor = COLORS.LIVE_BADGE
+    let textColor = COLORS.TEXT_WHITE
+
+    if (isLive) {
+      bgColor = isPremiere ? COLORS.PREMIERE_BADGE : COLORS.LIVE_BADGE
+      text = isPremiere ? 'ESTRENO' : 'EN VIVO'
+      hasDot = true
+    } else if (isPast) {
+      bgColor = 0xd918181c
+      textColor = COLORS.TEXT_LIGHT
+      text = isPremiere ? 'ESTRENADO' : 'EMITIDO'
+    } else if (isUpcoming) {
+      bgColor = 0xd9272730
+      textColor = COLORS.TEXT_WHITE
+      text = isPremiere ? 'ESTRENO PROG.' : 'PRÓXIMO'
+    } else {
+      badge.alpha = 0
+      return
     }
 
-    _handleImageError() {
-        this.tag('Image').alpha = 0;
-        this.tag('Fallback').alpha = 1;
+    badge.alpha = 1
+    badge.color = bgColor
+    label.text.text = text
+    label.text.textColor = textColor
 
-        // Llama al callback de error si fue provisto
-        if (this.onImageError) {
-            this.onImageError();
-        }
+    if (hasDot) {
+      dot.alpha = 1
+      label.x = 19
+      badge.w = text.length * 8 + 28
+    } else {
+      dot.alpha = 0
+      label.x = 9
+      badge.w = text.length * 8 + 18
     }
+  }
 
-    // Setter equivalente a pasarle "props" desde React
-    set item(data) {
-        const oldImageUrl = this._imageUrl;
-        this._imageUrl = data.imageUrl;
-        this._fallbackText = data.fallbackText;
-        this.onClick = data.onClick;
-        this.onImageError = data.onImageError;
-
-        // Si hay imagen, asigarla para iniciar la carga
-        if (this._imageUrl) {
-            // Solo reiniciamos la carga si la URL es nueva. 
-            // Lightning no dispara 'txLoaded' si se reasigna la misma URL, dejando la imagen en 0.001
-            if (oldImageUrl !== this._imageUrl || !this.tag('Image').src) {
-                this.tag('Fallback').alpha = 1; // Aseguramos que el fallback se vea mientras carga
-                
-                // TRUCO LIGHTNING: alpha debe ser > 0 para que el motor webGL NO la ignore y la descargue
-                this.tag('Image').alpha = 0.001;
-
-                // OPTIMIZACIÓN: Pedir miniatura de menor peso (mqdefault 320x180) de YouTube
-                let finalSrc = this._imageUrl.replace(/(maxresdefault|hqdefault|sddefault)\.jpg/i, 'mqdefault.jpg');
-
-                // --- SOLUCIÓN DEFINITIVA A CORS EN WEBGL ---
-                if (finalSrc.includes('ytimg.com') || finalSrc.includes('youtube.com') || finalSrc.includes('ggpht.com')) {
-                    finalSrc = `https://wsrv.nl/?url=${encodeURIComponent(finalSrc)}&w=400&output=webp`;
-                }
-
-                this.tag('Image').src = finalSrc;
-            }
-        } else {
-            this._handleImageError();
-        }
-
-        this._updateBadge(data);
+  _handleEnter() {
+    if (this.onClick) {
+      this.onClick(this)
     }
-
-    _updateBadge({ isLive, isPremiere, isPast, isUpcoming }) {
-        const badge = this.tag('Badge');
-        const label = this.tag('Badge.Text');
-        const dot = this.tag('Badge.Dot');
-        badge.alpha = 1;
-
-        let text = '';
-        let hasDot = false;
-        let textColor = 0xffffffff;
-        let strokeColor = 0x00000000;
-        let strokeWidth = 0;
-
-        // Colores base equivalentes a las variables de tu CSS original
-        const PREMIERE_COLOR = 0xff0055ff; // Azul
-        const LIVE_COLOR = 0xffff0000; // Rojo
-        const PAST_BG = 0xe6000000; // rgba(0,0,0,0.9)
-        const PAST_TEXT = 0xffbbbbbb; // Gris texto
-        const UPCOMING_BG = 0xc03d3d3c; // rgba(61,61,60,0.75)
-
-        if (isLive) {
-            badge.color = isPremiere ? PREMIERE_COLOR : LIVE_COLOR;
-            text = isPremiere ? 'ESTRENO' : 'EN VIVO';
-            hasDot = true;
-            strokeWidth = isPremiere ? 1 : 0;
-            strokeColor = PREMIERE_COLOR;
-        } else if (isPast) {
-            badge.color = PAST_BG;
-            textColor = PAST_TEXT;
-            text = isPremiere ? 'ESTRENADO' : 'FINALIZADO';
-            strokeWidth = 1;
-            strokeColor = isPremiere ? 0xff002a80 : 0xff800000; // color-mix black 50%
-        } else if (isUpcoming) {
-            badge.color = UPCOMING_BG;
-            text = isPremiere ? 'ESTRENO PROG.' : 'PROGRAMADO';
-            strokeWidth = 1;
-            strokeColor = isPremiere ? PREMIERE_COLOR : LIVE_COLOR;
-        } else {
-            badge.alpha = 0; // Ocultar si no cumple ninguna condición
-            return;
-        }
-
-        label.text.text = text;
-        label.text.textColor = textColor;
-
-        if (hasDot) {
-            dot.alpha = 1;
-            label.x = 20; // Hacemos lugar para el punto
-            badge.w = text.length * 8 + 30; // Aproximación ancho con punto
-        } else {
-            dot.alpha = 0;
-            label.x = 8;
-            badge.w = text.length * 8 + 16; // Aproximación ancho sin punto
-        }
-
-        badge.h = 26; // Alto fijo para el fondo
-        badge.shader = { type: Lightning.shaders.RoundedRectangle, radius: 4, stroke: strokeWidth, strokeColor };
-    }
-
-    // Equivalente al onClick en la TV (Apretar OK/Enter en el control remoto)
-    _handleEnter() {
-        if (this.onClick) {
-            this.onClick(this);
-        }
-    }
-
-    // Efecto visual cuando navegas hacia la tarjeta
-    _focus() {
-    }
-
-    // Efecto visual cuando sales de la tarjeta
-    _unfocus() {
-    }
+  }
 }

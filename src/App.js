@@ -1,8 +1,14 @@
 import { Lightning, Utils } from '@lightningjs/sdk'
-import { getChannels } from './services/channelService.js'
+import {
+  getChannels,
+  prevalidateAllScheduleChannels,
+  purgeDeletedFromChannels,
+} from './services/channelService.js'
 import { getProvinces } from './services/provinceService.js'
+import { COLORS } from './constants/colors.js'
 import AppHeader from './components/AppHeader.js'
 import AppFooter from './components/AppFooter.js'
+import HeroBanner from './components/HeroBanner.js'
 import StatusDisplay from './components/StatusDisplay.js'
 import InfoModal from './components/InfoModal.js'
 import TVPlayer from './components/TVPlayer.js'
@@ -23,248 +29,431 @@ export default class App extends Lightning.Component {
       Background: {
         w: 1920,
         h: 1080,
-        color: 0xfffbb03b,
-        src: Utils.asset('images/background.png'),
+        Base: {
+          w: 1920,
+          h: 1080,
+          rect: true,
+          color: COLORS.BG_CANVAS,
+        },
+        Atmosphere: {
+          w: 1920,
+          h: 1080,
+          alpha: 0.22,
+          src: Utils.asset('images/background.png'),
+        },
       },
 
-      // Estructura Principal
       Main: {
-        Header: { type: AppHeader, y: 0, zIndex: 10 },
+        Header: { type: AppHeader, x: 0, y: 0, zIndex: 20 },
 
         Content: {
-          y: 140, // Debajo del Header
+          x: 0,
+          y: 96,
+          w: 1920,
+          h: 936,
+
           Status: { type: StatusDisplay },
 
-          Grid: { type: ScheduleGrid, alpha: 0 },
-          CardsLive: { type: ChannelCategoryRow, alpha: 0, y: 100 },
-          CardsDemand: { type: ChannelCategoryRow, alpha: 0, y: 500 }
+          Grid: {
+            type: ScheduleGrid,
+            alpha: 0,
+            visible: false,
+          },
+
+          CardsSection: {
+            alpha: 0,
+            visible: false,
+            Hero: {
+              type: HeroBanner,
+              x: 0,
+              y: 0,
+            },
+            RailsViewport: {
+              x: 0,
+              y: 350,
+              w: 1920,
+              h: 586,
+              clipping: true,
+              RailsSlider: {
+                x: 0,
+                y: 0,
+                CardsLive: {
+                  type: ChannelCategoryRow,
+                  alpha: 0,
+                  visible: false,
+                  y: 8,
+                },
+                CardsDemand: {
+                  type: ChannelCategoryRow,
+                  alpha: 0,
+                  visible: false,
+                  y: 320,
+                },
+              },
+            },
+          },
         },
 
         Footer: {
           type: AppFooter,
-          y: 980,
-          x: 680, // Centrado horizontal (1920 / 2 - 560 / 2)
-          zIndex: 10
-        }
+          x: 0,
+          y: 1032,
+          zIndex: 15,
+        },
       },
 
-      // Capas Superpuestas (Modales y Reproductor)
       Overlays: {
         Player: {
           type: TVPlayer,
           alpha: 0,
-          visible: false // Usamos visible para que dispare _inactive() y destruya el Iframe
+          visible: false,
+          zIndex: 40,
         },
         Info: {
           type: InfoModal,
-          zIndex: 20
+          alpha: 0,
+          visible: false,
+          zIndex: 30,
         },
         Search: {
           type: SearchModal,
           alpha: 0,
-          zIndex: 25
+          visible: false,
+          zIndex: 35,
         },
         Select: {
           type: SelectModal,
           alpha: 0,
-          zIndex: 26
-        }
-      }
+          visible: false,
+          zIndex: 36,
+        },
+      },
     }
   }
 
   _init() {
-    // --- Estado Principal de la Aplicación ---
-    this._channels = [];
-    this._allChannels = []; // Almacenar lista completa para filtrado
-    this._provincesList = [];
-    this._citiesList = [];
-    this._cityProvinceMap = {};
+    this._channels = []
+    this._allChannels = []
+    this._provincesList = []
+    this._citiesList = []
+    this._cityProvinceMap = {}
 
-    this._isLoadingChannels = true;
-    this._searchText = '';
-    this._selectedProvince = '';
-    this._selectedCity = '';
-    this._viewMode = 'cards'; // 'cards' o 'grid'
+    this._isLoadingChannels = true
+    this._searchText = ''
+    this._selectedProvince = ''
+    this._selectedCity = ''
+    this._viewMode = 'cards' // 'cards' | 'grid'
+    this._cameFromChannelJump = false
+    this._savedSearchBeforeJump = ''
+    this._pendingGridAutoDay = false
 
-    // --- Control de Foco General ---
-    this._focusedSection = 'header'; // 'header', 'content', 'footer', 'modal', 'player', 'search'
-    this._contentRowIndex = 0; // 0 = CardsLive, 1 = CardsDemand (para navegación vertical)
+    this._focusedSection = 'header' // 'header' | 'content' | 'modal' | 'player' | 'search' | 'select'
+    this._contentRowIndex = 0 // 0 = En Vivo Ahora, 1 = Canales On Demand
+    this._lastBackTs = 0
 
-    // --- PUENTE UNIVERSAL (BOTÓN ATRÁS NATIVO) ---
-    // Atrapa el botón atrás físico de la tele sin importar qué rompió el DOM
+    // Puente universal para botón Atrás físico de Smart TVs (con protección contra doble disparo)
     window.addEventListener('appGoBack', () => {
-      const activeModule = this._getFocused(); // Vemos qué componente tiene tu foco (Player, Search, etc)
-      if (activeModule && typeof activeModule._handleBack === 'function') {
-        activeModule._handleBack(); // Forzamos su cierre nativo de Lightning
-      }
-    });
+      const now = Date.now()
+      if (now - this._lastBackTs < 120) return
+      this._lastBackTs = now
 
-    // Configurar Modales
+      let node = this._getFocused()
+      while (node) {
+        if (typeof node._handleBack === 'function' && node._handleBack()) {
+          break
+        }
+        node = node.parent
+      }
+    })
+
     this.tag('Overlays.Info').onClose = () => {
-      this._focusedSection = this._previousFocus || 'footer';
-      this.tag('Overlays.Info').patch({ smooth: { alpha: 0 } });
-      this._updateUI();
-      this._refocus();
-    };
+      this._focusedSection = this._previousFocus || 'header'
+      this.tag('Overlays.Info').alpha = 0
+      this.tag('Overlays.Info').visible = false
+      this._refocus()
+    }
 
     this.tag('Overlays.Player').onClose = () => {
-      this._focusedSection = 'content';
-      this.tag('Overlays.Player').alpha = 0;
-      this.tag('Overlays.Player').visible = false;
-      this.tag('Main').alpha = 1; // Restauramos la interfaz principal
-      this.tag('Background').alpha = 1;
-      this._updateUI();
-      this._refocus();
-    };
+      this._focusedSection = 'content'
+      this.tag('Overlays.Player').alpha = 0
+      this.tag('Overlays.Player').visible = false
+      this.tag('Main').alpha = 1
+      this.tag('Background').alpha = 1
+      this._refocus()
+    }
 
-    // Cargar Datos Iniciales
-    this._fetchChannels();
-    this._fetchProvinces();
+    this._fetchChannels(false)
+    this._fetchProvinces()
   }
 
-  async _fetchChannels() {
+  async _fetchChannels(forceRefresh = false) {
     try {
-      this._isLoadingChannels = true;
-      this._updateUI();
+      this._isLoadingChannels = true
+      this._updateUI()
 
-      this._channels = await getChannels();
-      this._allChannels = [...this._channels]; // Guardar copia completa para filtrado
+      const freshChannels = await getChannels({ forceRefresh })
+      this._allChannels = freshChannels
+      this._filterChannelsArray()
+
+      if (this._channels.length > 0 && this._focusedSection === 'header' && !forceRefresh) {
+        this._focusedSection = 'content'
+      }
+
+      prevalidateAllScheduleChannels(this._allChannels, (cleanedAll) => {
+        this._allChannels = cleanedAll
+        this._filterChannelsArray()
+        if (
+          this._viewMode === 'grid' &&
+          !this._isLoadingChannels &&
+          this._focusedSection !== 'player'
+        ) {
+          this._updateUI()
+        }
+      })
     } catch (err) {
-      console.error("Error en App al cargar canales:", err);
+      console.error('Error en App al cargar canales:', err)
     } finally {
-      this._isLoadingChannels = false;
-      this._updateUI();
-      this._refocus(); // Siempre re-enfocar al terminar de cargar, para obligar al render
+      this._isLoadingChannels = false
+      this._updateUI()
+      this._refocus()
     }
   }
 
   async _fetchProvinces() {
     try {
-      const data = await getProvinces();
-      this._provincesList = data.provinces;
-      this._cityProvinceMap = data.cityProvinceMap;
-      this._citiesList = Object.keys(this._cityProvinceMap).sort();
-      this._updateUI();
+      const data = await getProvinces()
+      this._provincesList = data.provinces
+      this._cityProvinceMap = data.cityProvinceMap
+      this._citiesList = Object.keys(this._cityProvinceMap).sort()
+      this._updateUI()
     } catch (err) {
-      console.error("Error cargando provincias", err);
+      console.error('Error cargando provincias:', err)
     }
   }
 
-  // --- Lógica Unificada de Filtros ---
-  _applyFilters() {
-    let filtered = this._allChannels;
+  _filterChannelsArray() {
+    let filtered = this._allChannels
 
     if (this._searchText.trim() !== '') {
-      filtered = filtered.filter(c => c.ChannelName.toLowerCase().includes(this._searchText.toLowerCase()));
+      const q = this._searchText.toLowerCase()
+      if (this._cameFromChannelJump) {
+        // Al saltar desde un canal específico, filtramos exactamente ese canal
+        const exact = filtered.filter((c) => c.ChannelName.toLowerCase() === q)
+        filtered =
+          exact.length > 0
+            ? exact
+            : filtered.filter((c) => c.ChannelName.toLowerCase().indexOf(q) !== -1)
+      } else {
+        filtered = filtered.filter((c) => c.ChannelName.toLowerCase().indexOf(q) !== -1)
+      }
     }
 
     if (this._selectedProvince !== '') {
-      // Si se elige provincia, actualizamos la lista de ciudades permitidas
-      this._citiesList = Object.keys(this._cityProvinceMap).filter(c => this._cityProvinceMap[c] === this._selectedProvince).sort();
-      // Si la ciudad elegida ya no pertenece a la provincia, se limpia
-      if (!this._citiesList.includes(this._selectedCity)) {
-        this._selectedCity = '';
+      this._citiesList = Object.keys(this._cityProvinceMap)
+        .filter((c) => this._cityProvinceMap[c] === this._selectedProvince)
+        .sort()
+
+      if (this._citiesList.indexOf(this._selectedCity) === -1) {
+        this._selectedCity = ''
       }
 
-      filtered = filtered.filter(c => {
-        if (!c.ChannelCity) return false;
-        return this._cityProvinceMap[c.ChannelCity] === this._selectedProvince;
-      });
+      filtered = filtered.filter((c) => {
+        if (!c.ChannelCity) return false
+        return this._cityProvinceMap[c.ChannelCity] === this._selectedProvince
+      })
     } else {
-      // Si borran la provincia, vuelven a estar todas las ciudades disponibles
-      this._citiesList = Object.keys(this._cityProvinceMap).sort();
+      this._citiesList = Object.keys(this._cityProvinceMap).sort()
     }
 
     if (this._selectedCity !== '') {
-      filtered = filtered.filter(c => c.ChannelCity === this._selectedCity);
+      filtered = filtered.filter((c) => c.ChannelCity === this._selectedCity)
     }
 
-    this._channels = filtered;
-    this._updateUI();
+    this._channels = filtered
+  }
+
+  _applyFilters() {
+    this._filterChannelsArray()
+    this._contentRowIndex = 0
+    this._updateUI()
+  }
+
+  $onChannelsSanitized() {
+    this._allChannels = purgeDeletedFromChannels(this._allChannels)
+    this._filterChannelsArray()
+  }
+
+  $onChannelFocused(channel) {
+    if (!channel) return
+    const provinceName = channel.ChannelCity ? this._cityProvinceMap[channel.ChannelCity] || '' : ''
+    this.tag('Main.Content.CardsSection.Hero').featured = {
+      channel,
+      provinceName,
+    }
+  }
+
+  _openInfoModal(channelOrNull = null) {
+    this._previousFocus = this._focusedSection
+    this._focusedSection = 'modal'
+
+    let channelObj = null
+    if (channelOrNull && typeof channelOrNull === 'object') {
+      channelObj = channelOrNull
+    } else if (typeof channelOrNull === 'string') {
+      channelObj = this._allChannels.find((c) => c.ChannelName === channelOrNull) || null
+    }
+
+    const provinceName =
+      channelObj && channelObj.ChannelCity
+        ? this._cityProvinceMap[channelObj.ChannelCity] || ''
+        : ''
+
+    this.tag('Overlays.Info').visible = true
+    this.tag('Overlays.Info').alpha = 1
+    this.tag('Overlays.Info').modalData = channelObj
+      ? {
+          channel: channelObj,
+          provinceName,
+          onPlayChannel: (ch) => this._playChannel(ch),
+        }
+      : null
+    this._refocus()
+  }
+
+  _syncRailsScroll(instant = false) {
+    const liveRow = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider.CardsLive')
+    const demandRow = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider.CardsDemand')
+    const slider = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider')
+
+    const hasLive = liveRow.visible
+    const hasDemand = demandRow.visible
+
+    let targetY = 0
+    if (hasLive && hasDemand && this._contentRowIndex === 1) {
+      targetY = -256
+    }
+
+    if (instant) {
+      slider.y = targetY
+    } else {
+      slider.patch({
+        smooth: { y: [targetY, { duration: 0.2 }] },
+      })
+    }
+
+    const activeRow =
+      this._contentRowIndex === 0 && hasLive
+        ? liveRow
+        : hasDemand
+        ? demandRow
+        : hasLive
+        ? liveRow
+        : null
+
+    if (activeRow) {
+      const ch = activeRow.getFocusedChannel()
+      if (ch) this.$onChannelFocused(ch)
+    }
   }
 
   _updateUI() {
-    // 1. Actualizar el Estado (StatusDisplay)
-    const hasChannels = this._channels.length > 0;
+    const hasAnyLoaded = this._allChannels.length > 0
+    const hasFiltered = this._channels.length > 0
+    const hasActiveFilters = Boolean(
+      this._searchText || this._selectedProvince || this._selectedCity,
+    )
+
+    const canalesEnVivo = this._channels.filter(
+      (c) => c.Actives && Object.keys(c.Actives).length > 0,
+    )
+    const canalesOnDemand = this._channels.filter(
+      (c) => !c.Actives || Object.keys(c.Actives).length === 0,
+    )
+
     this.tag('Main.Content.Status').status = {
       isLoading: this._isLoadingChannels,
-      hasChannels: hasChannels,
-      hasFilteredChannels: true,
-      searchText: this._searchText
-    };
-
-    // 2. Enviar Canales al componente activo (Grid o Cards)
-    if (hasChannels && !this._isLoadingChannels) {
-      if (this._viewMode === 'grid') {
-        this.tag('Main.Content.Grid').alpha = 1;
-        this.tag('Main.Content.CardsLive').alpha = 0;
-        this.tag('Main.Content.CardsDemand').alpha = 0;
-
-        this.tag('Main.Content.Grid').config = {
-          channels: this._channels,
-          navigateYouTube: (url) => this._openPlayer(url),
-          toggleInfo: (channelName) => {
-              this._previousFocus = this._focusedSection;
-            this._focusedSection = 'modal';
-            this.tag('Overlays.Info').alpha = 1;
-          },
-          abrirCanal: (channel) => this._playChannel(channel),
-          abrirCanalOnStreams: (channel) => this._playChannel(channel),
-          abrirCanalOnDemand: (channel) => this._playChannel(channel)
-        };
-      } else {
-        this.tag('Main.Content.Grid').alpha = 0;
-
-        // Separar canales en LIVE y ON DEMAND
-        const canalesEnVivo = this._channels.filter(c => c.Actives && Object.keys(c.Actives).length > 0);
-        const canalesOnDemand = this._channels.filter(c => !c.Actives || Object.keys(c.Actives).length === 0);
-
-        // Mostrar u ocultar filas según tengan contenido
-        this.tag('Main.Content.CardsLive').alpha = canalesEnVivo.length > 0 ? 1 : 0;
-        this.tag('Main.Content.CardsDemand').alpha = canalesOnDemand.length > 0 ? 1 : 0;
-
-        // Callbacks comunes
-        const callbacks = {
-          navigateYouTube: (url) => this._openPlayer(url),
-          toggleInfo: (channelName) => {
-              this._previousFocus = this._focusedSection;
-            this._focusedSection = 'modal';
-            this.tag('Overlays.Info').alpha = 1;
-          },
-          abrirCanal: (channel) => this._playChannel(channel),
-          abrirCanalOnStreams: (channel) => this._playChannel(channel),
-          abrirCanalOnDemand: (channel) => this._playChannel(channel)
-        };
-
-        // Configurar fila de LIVE
-        if (canalesEnVivo.length > 0) {
-          this.tag('Main.Content.CardsLive').category = {
-            title: 'AHORA',
-            channels: canalesEnVivo,
-            expandedChannels: new Set(), // Placeholder
-            ...callbacks
-          };
-        }
-
-        // Configurar fila de ON DEMAND
-        if (canalesOnDemand.length > 0) {
-          this.tag('Main.Content.CardsDemand').category = {
-            title: 'ON DEMAND',
-            channels: canalesOnDemand,
-            expandedChannels: new Set(), // Placeholder
-            ...callbacks
-          };
-        }
-      }
-    } else {
-      // Si está cargando o no hay canales, ocultamos las listas
-      this.tag('Main.Content.Grid').alpha = 0;
-      this.tag('Main.Content.CardsLive').alpha = 0;
-      this.tag('Main.Content.CardsDemand').alpha = 0;
+      hasChannels: hasFiltered,
+      hasFilteredChannels: hasFiltered || !hasAnyLoaded,
+      searchText: this._searchText,
+      hasActiveFilters,
     }
 
-    // 2. Actualizar Cabecera
+    const gridComp = this.tag('Main.Content.Grid')
+    const cardsSection = this.tag('Main.Content.CardsSection')
+    const liveRow = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider.CardsLive')
+    const demandRow = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider.CardsDemand')
+
+    if (hasFiltered && !this._isLoadingChannels) {
+      const sharedCallbacks = {
+        navigateYouTube: (url) => this._openPlayer(url),
+        toggleInfo: (channelRef) => this._openInfoModal(channelRef),
+        abrirCanal: (channel) => this._playChannel(channel),
+        abrirCanalOnStreams: (channel) => this._playChannel(channel),
+        abrirCanalOnDemand: (channel) => this._playChannel(channel),
+      }
+
+      if (this._viewMode === 'grid') {
+        cardsSection.alpha = 0
+        cardsSection.visible = false
+
+        const autoFocusBestDay = this._pendingGridAutoDay
+        this._pendingGridAutoDay = false
+
+        gridComp.visible = true
+        gridComp.alpha = 1
+        gridComp.config = {
+          channels: this._channels,
+          autoFocusBestDay,
+          ...sharedCallbacks,
+        }
+      } else {
+        gridComp.alpha = 0
+        gridComp.visible = false
+
+        cardsSection.visible = true
+        cardsSection.alpha = 1
+
+        const showLive = canalesEnVivo.length > 0
+        const showDemand = canalesOnDemand.length > 0
+
+        liveRow.visible = showLive
+        liveRow.alpha = showLive ? 1 : 0
+        demandRow.visible = showDemand
+        demandRow.alpha = showDemand ? 1 : 0
+
+        if (showLive) {
+          liveRow.y = 8
+          liveRow.category = {
+            title: 'AHORA',
+            channels: canalesEnVivo,
+            ...sharedCallbacks,
+          }
+        }
+
+        if (showDemand) {
+          demandRow.y = showLive ? 320 : 8
+          demandRow.category = {
+            title: 'ON DEMAND',
+            channels: canalesOnDemand,
+            ...sharedCallbacks,
+          }
+        }
+
+        if (this._contentRowIndex === 0 && !showLive && showDemand) {
+          this._contentRowIndex = 1
+        } else if (this._contentRowIndex === 1 && !showDemand && showLive) {
+          this._contentRowIndex = 0
+        }
+
+        this._syncRailsScroll(true)
+      }
+    } else {
+      gridComp.alpha = 0
+      gridComp.visible = false
+      cardsSection.alpha = 0
+      cardsSection.visible = false
+    }
+
     this.tag('Main.Header').config = {
       searchText: this._searchText,
       viewMode: this._viewMode,
@@ -272,299 +461,277 @@ export default class App extends Lightning.Component {
       selectedCity: this._selectedCity,
       provinces: this._provincesList,
       cities: this._citiesList,
+      isRefreshing: this._isLoadingChannels,
       callbacks: {
         onViewModeChange: (mode) => {
-          this._viewMode = mode;
-          this._focusedSection = 'content';
-          this._updateUI();
-          this._refocus();
+          if (mode === 'cards' && this._cameFromChannelJump) {
+            this._cameFromChannelJump = false
+            this._searchText = this._savedSearchBeforeJump || ''
+            this._filterChannelsArray()
+          }
+          this._viewMode = mode
+          if (this._channels.length > 0 && !this._isLoadingChannels) {
+            this._focusedSection = 'content'
+          }
+          this._updateUI()
+          this._refocus()
         },
         onSearchClick: () => {
-          this._previousFocus = this._focusedSection;
-          this._focusedSection = 'search';
-          this.tag('Overlays.Search').alpha = 1;
+          this._previousFocus = this._focusedSection
+          this._focusedSection = 'search'
+          this.tag('Overlays.Search').visible = true
+          this.tag('Overlays.Search').alpha = 1
           this.tag('Overlays.Search').config = {
             searchText: this._searchText,
-            onSearch: (text) => this._performSearch(text)
-          };
-          this._refocus();
+            onSearch: (text) => this._performSearch(text),
+          }
+          this._refocus()
         },
         onProvinceClick: () => {
-          this._previousFocus = this._focusedSection;
-          this._focusedSection = 'select';
-          this.tag('Overlays.Select').alpha = 1;
+          this._previousFocus = this._focusedSection
+          this._focusedSection = 'select'
+          this.tag('Overlays.Select').visible = true
+          this.tag('Overlays.Select').alpha = 1
           this.tag('Overlays.Select').config = {
-            title: 'Seleccionar Provincia',
+            title: 'Filtrar por Provincia',
+            selectedValue: this._selectedProvince,
             options: [
               { label: 'Todas las provincias', value: '' },
-              ...this._provincesList.map(p => ({ label: p, value: p }))
+              ...this._provincesList.map((p) => ({ label: p, value: p })),
             ],
             onSelect: (prov) => {
-              this._selectedProvince = prov;
-              this._applyFilters();
-              this.$closeSelectModal();
-            }
-          };
-          this._refocus();
+              this._selectedProvince = prov
+              this._applyFilters()
+              this.$closeSelectModal()
+            },
+          }
+          this._refocus()
         },
         onCityClick: () => {
-          if (!this._citiesList || this._citiesList.length === 0) return;
-          this._previousFocus = this._focusedSection;
-          this._focusedSection = 'select';
-          this.tag('Overlays.Select').alpha = 1;
+          if (!this._citiesList || this._citiesList.length === 0) return
+          this._previousFocus = this._focusedSection
+          this._focusedSection = 'select'
+          this.tag('Overlays.Select').visible = true
+          this.tag('Overlays.Select').alpha = 1
           this.tag('Overlays.Select').config = {
-            title: 'Seleccionar Ciudad',
+            title: 'Filtrar por Ciudad',
+            selectedValue: this._selectedCity,
             options: [
               { label: 'Todas las ciudades', value: '' },
-              ...this._citiesList.map(c => ({ label: c, value: c }))
+              ...this._citiesList.map((c) => ({ label: c, value: c })),
             ],
             onSelect: (city) => {
-              this._selectedCity = city;
-              this._applyFilters();
-              this.$closeSelectModal();
-            }
-          };
-          this._refocus();
-        }
-      }
-    };
-
-    // 3. Actualizar Pie de página
-    this.tag('Main.Footer').config = {
-      isRefreshing: this._isLoadingChannels,
-      onRefresh: () => this._fetchChannels(),
-      onShowInfo: () => {
-        this._previousFocus = this._focusedSection;
-        this._focusedSection = 'modal';
-        this.tag('Overlays.Info').alpha = 1; // Mostramos el modal
-        this._refocus();
-      }
-    };
-  }
-
-  // --- Lógica para abrir el canal directamente ---
-  _playChannel(channel) {
-    let videoId = null;
-
-    // 1. Si hay videos activos (En Vivo o Estrenos), buscar el ID del principal
-    if (channel.Actives && Object.keys(channel.Actives).length > 0) {
-      const activeVideos = Object.values(channel.Actives).sort((a, b) => {
-        if (a.IsPremiere && !b.IsPremiere) return 1;
-        if (!a.IsPremiere && b.IsPremiere) return -1;
-        const timeA = new Date(a.ActualStartTime || a.ScheduledStartTime || a.AddedAt || 0).getTime();
-        const timeB = new Date(b.ActualStartTime || b.ScheduledStartTime || b.AddedAt || 0).getTime();
-        return timeB - timeA;
-      });
-      videoId = activeVideos[0].VideoId;
-    }
-    // 2. Si no hay activos, ver si hay un link directo en ChannelLiveUrl (ej: youtube.com/watch?v=...)
-    else if (channel.ChannelLiveUrl) {
-      const match = channel.ChannelLiveUrl.match(/v=([^&]+)/);
-      if (match && match[1]) {
-        videoId = match[1];
-      }
-    }
-
-    if (videoId) {
-      this._openPlayer(`https://www.youtube.com/watch?v=${videoId}`);
-    } else {
-      // OFFLINE: Redirigimos a la pestaña de transmisiones del canal de YouTube usando su ID exacto
-      const targetUrl = channel.ChannelLiveUrl.replace("/live", "/streams");
-      this._openPlayer(targetUrl);
-    }
-  }
-
-  // --- Abrir Reproductor ---
-  _openPlayer(url) {
-    const match = url.match(/v=([^&]+)/);
-    if (match && match[1]) {
-      this._focusedSection = 'player';
-      this.tag('Overlays.Player').videoId = match[1];
-      this.tag('Overlays.Player').alpha = 1;
-      this.tag('Overlays.Player').visible = true;
-
-      this.tag('Main').alpha = 0; // Ocultamos la app detrás del reproductor
-      this.tag('Background').alpha = 0;
-      this._refocus();
-    } else {
-      // En lugar de window.open, forzamos abrir la app nativa mediante Deep Links
-      this._launchNativeYouTube(url);
-    }
-  }
-
-  // --- Helper para lanzar la app NATIVA de YouTube según el Sistema Operativo ---
-  _launchNativeYouTube(url) {
-    // 1. Tizen (Samsung Smart TV)
-    if (typeof tizen !== 'undefined' && tizen.application) {
-      try {
-        const appControl = new tizen.ApplicationControl(
-          'http://tizen.org/appcontrol/operation/view',
-          url
-        );
-        tizen.application.launchAppControl(
-          appControl,
-          '111299001912', // ID oficial de la app de YouTube en Tizen
-          () => console.log('YouTube nativo lanzado en Tizen'),
-          (e) => {
-            console.error('Fallo al abrir YouTube en Tizen:', e.message);
-            window.open(url, '_blank');
+              this._selectedCity = city
+              this._applyFilters()
+              this.$closeSelectModal()
+            },
           }
-        ); 
-        return;
-      } catch (err) {
-        console.error('Error usando tizen.application:', err);
-      }
-    }
-
-    // 2. WebOS (LG Smart TV)
-    if (window.webOS && window.webOS.service) {
-      window.webOS.service.request('luna://com.webos.applicationManager', {
-        method: 'launch',
-        parameters: {
-          id: 'youtube.leanback.v4', // ID oficial de YouTube en WebOS
-          params: { contentTarget: url }
+          this._refocus()
         },
-        onFailure: (e) => {
-          console.error('Fallo al abrir YouTube en WebOS:', e);
-          window.open(url, '_blank');
-        }
-      });
-      return;
+        onRefresh: () => this._fetchChannels(true),
+        onShowInfo: () => this._openInfoModal(null),
+      },
     }
 
-    // 3. Android TV (Capacitor) / Genérico
-    if (window.Capacitor && window.Capacitor.isNativePlatform()) {
-      // En Android, el intent URI fuerza al SO a salir del WebView y buscar la app configurada (YouTube)
-      const cleanUrl = url.replace(/^https?:\/\//, '');
-      const intentUrl = `intent://${cleanUrl}#Intent;scheme=https;action=android.intent.action.VIEW;end;`;
-      window.location.href = intentUrl;
-      return;
+    this.tag('Main.Footer').config = {
+      viewMode: this._viewMode,
+      liveCount: canalesEnVivo.length,
+      totalCount: this._channels.length,
+      isRefreshing: this._isLoadingChannels,
     }
-
-    // 4. Fallback genérico a navegador
-    window.open(url, '_blank');
   }
 
-  // --- Búsqueda de Canales ---
+  /**
+   * Navega internamente a la pestaña de Transmisiones filtrando por el canal elegido
+   * y posicionándose automáticamente en el día más reciente con contenido.
+   */
+  _openChannelTransmissions(channel) {
+    if (!channel || !channel.ChannelName) return
+    if (!this._cameFromChannelJump) {
+      this._savedSearchBeforeJump = this._searchText
+      this._savedRowBeforeJump = this._contentRowIndex
+    }
+    this._cameFromChannelJump = true
+    this._searchText = channel.ChannelName
+    this._viewMode = 'grid'
+    this._pendingGridAutoDay = true
+    this._focusedSection = 'content'
+    this._filterChannelsArray()
+    this._updateUI()
+    this._refocus()
+  }
+
+  /**
+   * Reproduce en el reproductor interno si está en vivo; de lo contrario lleva
+   * a la pestaña de Transmisiones filtrada por ese canal (nunca sale de la app).
+   */
+  _playChannel(channel) {
+    if (!channel) return
+
+    const activeVideos = channel.ActiveList || Object.values(channel.Actives || {})
+    if (activeVideos.length > 0 && activeVideos[0].VideoId) {
+      this._openPlayer(`https://www.youtube.com/watch?v=${activeVideos[0].VideoId}`)
+      return
+    }
+
+    this._openChannelTransmissions(channel)
+  }
+
+  _openPlayer(url) {
+    if (!url) return
+    const match = url.match(/v=([^&]+)/)
+    if (match && match[1]) {
+      this._focusedSection = 'player'
+      this.tag('Overlays.Player').videoId = match[1]
+      this.tag('Overlays.Player').alpha = 1
+      this.tag('Overlays.Player').visible = true
+
+      this.tag('Main').alpha = 0
+      this.tag('Background').alpha = 0
+      this._refocus()
+    }
+  }
+
   _performSearch(text) {
-    this._searchText = text.toLowerCase();
-    this._applyFilters();
-    this._focusedSection = 'content';
-    this._refocus();
+    this._cameFromChannelJump = false
+    this._savedSearchBeforeJump = ''
+    this._searchText = text.toLowerCase()
+    this._applyFilters()
+    this._focusedSection = this._channels.length > 0 ? 'content' : 'header'
+    this._refocus()
   }
 
-  // --- Manejador para seleccionar Stream de un Canal con múltiples activos ---
   $onSelectStream(data) {
-    const { channel, activeVideos } = data;
-    this._previousFocus = this._focusedSection;
-    this._focusedSection = 'select';
-    this.tag('Overlays.Select').alpha = 1;
+    const { channel, activeVideos } = data
+    this._previousFocus = this._focusedSection
+    this._focusedSection = 'select'
+    this.tag('Overlays.Select').visible = true
+    this.tag('Overlays.Select').alpha = 1
     this.tag('Overlays.Select').config = {
-      title: 'Transmisiones en curso',
-      options: activeVideos.map(v => ({
-        label: (v.IsPremiere ? '⭐ ' : '🔴 ') + (v.Title || channel.ChannelName),
-        value: v.VideoId
+      title: `${channel.ChannelName} — En vivo`,
+      options: activeVideos.map((v) => ({
+        label: (v.IsPremiere ? '★ ' : '● ') + (v.Title || channel.ChannelName),
+        value: v.VideoId,
       })),
       onSelect: (videoId) => {
-        this.tag('Overlays.Select').alpha = 0;
-        this._openPlayer(`https://www.youtube.com/watch?v=${videoId}`);
-      }
-    };
-    this._refocus();
-  }
-
-  // --- Manejador para cerrar modal de búsqueda ---
-  $closeSearchModal() {
-    this.tag('Overlays.Search').alpha = 0;
-    this._focusedSection = this._previousFocus || 'header';
-    this._updateUI();
-    this._refocus();
-  }
-
-  // --- Manejador para cerrar modal de selector ---
-  $closeSelectModal() {
-    this.tag('Overlays.Select').alpha = 0;
-    this._focusedSection = this._previousFocus || 'header';
-    this._updateUI();
-    this._refocus();
-  }
-
-  // --- Manejo del Foco General ---
-  _handleUp() {
-    if (this._focusedSection === 'footer') {
-      this._focusedSection = 'content';
-      this._refocus();
-    } else if (this._focusedSection === 'content') {
-      // Si estamos en CardsDemand, intentamos ir a CardsLive
-      if (this._contentRowIndex === 1 && this.tag('Main.Content.CardsLive').alpha === 1) {
-        this._contentRowIndex = 0;
-        this._refocus();
-        return true;
-      }
-      // Si no podemos subir en content, vamos al header
-      this._focusedSection = 'header';
-      this._refocus();
-    } else if (this._focusedSection === 'header') {
-      // Ya estamos arriba, no hacer nada
+        this.tag('Overlays.Select').alpha = 0
+        this.tag('Overlays.Select').visible = false
+        this._openPlayer(`https://www.youtube.com/watch?v=${videoId}`)
+      },
     }
+    this._refocus()
+  }
+
+  $closeSearchModal() {
+    this.tag('Overlays.Search').alpha = 0
+    this.tag('Overlays.Search').visible = false
+    this._focusedSection =
+      this._previousFocus === 'content' && this._channels.length > 0 ? 'content' : 'header'
+    this._updateUI()
+    this._refocus()
+  }
+
+  $closeSelectModal() {
+    this.tag('Overlays.Select').alpha = 0
+    this.tag('Overlays.Select').visible = false
+    this._focusedSection =
+      this._previousFocus === 'content' && this._channels.length > 0 ? 'content' : 'header'
+    this._updateUI()
+    this._refocus()
+  }
+
+  _handleUp() {
+    if (this._focusedSection === 'content') {
+      const liveRow = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider.CardsLive')
+      if (this._viewMode === 'cards' && this._contentRowIndex === 1 && liveRow.visible) {
+        this._contentRowIndex = 0
+        this._syncRailsScroll(false)
+        this._refocus()
+        return true
+      }
+      this._focusedSection = 'header'
+      this._refocus()
+      return true
+    }
+    return true
   }
 
   _handleDown() {
     if (this._focusedSection === 'header') {
-      this._focusedSection = 'content';
-      this._contentRowIndex = 0; // Empezar en la primera fila visible
-      this._refocus();
-    } else if (this._focusedSection === 'content') {
-      // Si estamos en CardsLive, intentamos ir a CardsDemand
-      if (this._contentRowIndex === 0 && this.tag('Main.Content.CardsDemand').alpha === 1) {
-        this._contentRowIndex = 1;
-        this._refocus();
-        return true;
+      if (this._channels.length > 0 && !this._isLoadingChannels) {
+        this._focusedSection = 'content'
+        this._refocus()
       }
-      // Si no podemos bajar en content, vamos al footer
-      this._focusedSection = 'footer';
-      this._refocus();
-    } else if (this._focusedSection === 'footer') {
-      // Ya estamos abajo, no hacer nada
+      return true
     }
+
+    if (this._focusedSection === 'content' && this._viewMode === 'cards') {
+      const demandRow = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider.CardsDemand')
+      if (this._contentRowIndex === 0 && demandRow.visible) {
+        this._contentRowIndex = 1
+        this._syncRailsScroll(false)
+        this._refocus()
+        return true
+      }
+      return true
+    }
+
+    return true
   }
 
   _getFocused() {
-    if (this._focusedSection === 'search') return this.tag('Overlays.Search');
-    if (this._focusedSection === 'select') return this.tag('Overlays.Select');
-    if (this._focusedSection === 'modal') return this.tag('Overlays.Info');
-    if (this._focusedSection === 'player') return this.tag('Overlays.Player');
-    if (this._focusedSection === 'header') return this.tag('Main.Header');
-    if (this._focusedSection === 'footer') return this.tag('Main.Footer');
+    if (this._focusedSection === 'search') return this.tag('Overlays.Search')
+    if (this._focusedSection === 'select') return this.tag('Overlays.Select')
+    if (this._focusedSection === 'modal') return this.tag('Overlays.Info')
+    if (this._focusedSection === 'player') return this.tag('Overlays.Player')
+    if (this._focusedSection === 'header') return this.tag('Main.Header')
 
     if (this._focusedSection === 'content') {
-      if (this._viewMode === 'grid' && this.tag('Main.Content.Grid').alpha === 1) {
-        return this.tag('Main.Content.Grid');
-      } else if (this._viewMode === 'cards') {
-        // Navegar entre CardsLive y CardsDemand
-        if (this._contentRowIndex === 0 && this.tag('Main.Content.CardsLive').alpha === 1) {
-          return this.tag('Main.Content.CardsLive');
-        } else if (this._contentRowIndex === 1 && this.tag('Main.Content.CardsDemand').alpha === 1) {
-          return this.tag('Main.Content.CardsDemand');
+      const gridComp = this.tag('Main.Content.Grid')
+      const liveRow = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider.CardsLive')
+      const demandRow = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider.CardsDemand')
+
+      if (this._viewMode === 'grid' && gridComp.visible) {
+        return gridComp
+      }
+
+      if (this._viewMode === 'cards') {
+        if (this._contentRowIndex === 0 && liveRow.visible) return liveRow
+        if (this._contentRowIndex === 1 && demandRow.visible) return demandRow
+        if (liveRow.visible) {
+          this._contentRowIndex = 0
+          return liveRow
         }
-        // Si no está visible, buscar la primera fila visible
-        if (this.tag('Main.Content.CardsLive').alpha === 1) {
-          this._contentRowIndex = 0;
-          return this.tag('Main.Content.CardsLive');
-        }
-        if (this.tag('Main.Content.CardsDemand').alpha === 1) {
-          this._contentRowIndex = 1;
-          return this.tag('Main.Content.CardsDemand');
+        if (demandRow.visible) {
+          this._contentRowIndex = 1
+          return demandRow
         }
       }
     }
-    return this;
+
+    return this.tag('Main.Header')
   }
 
-  // --- ESCUDO FINAL ---
-  // Si un evento "Atrás" llega hasta la raíz de la app sin ser manejado,
-  // lo absorbemos devolviendo true para evitar que intente cerrar la app o abrir modales.
   _handleBack() {
-    return true;
+    // Si entramos a Transmisiones desde un canal On Demand, Atrás nos devuelve directo a Inicio en esa fila
+    if (this._cameFromChannelJump && this._viewMode === 'grid') {
+      this._cameFromChannelJump = false
+      this._searchText = this._savedSearchBeforeJump || ''
+      this._viewMode = 'cards'
+      this._contentRowIndex =
+        typeof this._savedRowBeforeJump === 'number' ? this._savedRowBeforeJump : 1
+      this._focusedSection = 'content'
+      this._filterChannelsArray()
+      this._updateUI()
+      this._refocus()
+      return true
+    }
+
+    if (this._focusedSection === 'content') {
+      this._focusedSection = 'header'
+      this._refocus()
+      return true
+    }
+    return true
   }
 }

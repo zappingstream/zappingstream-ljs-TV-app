@@ -3,6 +3,7 @@
     
     <tizen:application id="zapping123.ZappingStream" package="zapping123" required_version="3.0"/>
     <access origin="*" subdomains="true"/>
+    <tizen:allow-navigation>*youtube.com* *youtube-nocookie.com* *wsrv.nl*</tizen:allow-navigation>
     <content src="https://zappingstream.com/tv"/>
     <feature name="http://tizen.org/feature/screen.size.all"/>
     <icon src="icon.png"/> 
@@ -11,7 +12,6 @@
     <!-- Permisos -->
     <tizen:privilege name="http://tizen.org/privilege/internet"/>
     <tizen:privilege name="http://tizen.org/privilege/tv.audio"/>
-    <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
     
     <tizen:profile name="tv"/>
     <tizen:setting screen-orientation="landscape" context-menu="enable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>

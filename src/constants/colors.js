@@ -1,91 +1,96 @@
 // ============================================
-// Paleta de Colores Global (adaptada de CSS)
+// Paleta de Colores Smart TV (Estilo Netflix)
 // ============================================
 export const COLORS = {
-    // Fondos
-    BG_BLACK: 0xff000000,      // #000
-    BG_DARK: 0xff111111,       // #111
-    BG_PANEL: 0xff222222,      // #222
+  TRANSPARENT: 0x00000000,
 
-    // Textos
-    TEXT_WHITE: 0xffffffff,    // #fff
-    TEXT_GRAY: 0xff888888,     // #888 (inactivo)
+  // Fondos cinematográficos de alto contraste para TV
+  BG_BLACK: 0xff0a0a0c,
+  BG_CANVAS: 0xff141414, // Fondo principal Netflix (#141414)
+  BG_DARK: 0xff18181c, // Superficie de tarjetas
+  BG_CARD: 0xff1c1c22, // Tarjeta en reposo
+  BG_PANEL: 0xff26262e, // Píldoras y botones secundarios
+  BG_ELEVATED: 0xff32323d, // Superficie elevada
 
-    // Acentos
-    ACCENT_BLUE: 0xff38b6ff,   // #38B6FF (azul principal)
-    ACCENT_BLUE_HOVER: 0xff0a30b4, // #0a30b4 (azul oscuro hover)
+  // Textos calibrados para lectura a 3 metros (10-foot UI)
+  TEXT_WHITE: 0xffffffff,
+  TEXT_LIGHT: 0xffe5e5e5, // Títulos de filas estilo Netflix
+  TEXT_GRAY: 0xffa3a3a3, // Subtítulos y metadatos
+  TEXT_MUTED: 0xff737373,
 
-    // Badges
-    LIVE_BADGE: 0xffcc0000,    // rgba(204, 0, 0, 0.9) - Rojo para Live
-    PREMIERE_BADGE: 0xff4d68ff, // #4d68ff - Azul para Premiere
+  // Acentos Netflix + Identidad Zapping
+  NETFLIX_RED: 0xffe50914, // Rojo principal Netflix / En Vivo
+  NETFLIX_RED_DARK: 0xffb20710,
+  FOCUS_WHITE: 0xffffffff, // Anillo y foco principal de alto contraste en TV
+  ACCENT_BLUE: 0xff38b6ff, // Acento secundario de marca
 
-    // Bordes
-    BORDER_LIGHT: 0xff444444,  // #444
-    BORDER_DARK: 0xff333333,   // #333
-    BORDER_DISABLED: 0xff555555, // #555 (deshabilitado)
-};
+  // Badges de estado
+  LIVE_BADGE: 0xffe50914,
+  PREMIERE_BADGE: 0xff2563eb,
+
+  // Bordes y divisores
+  BORDER_LIGHT: 0xff3f3f46,
+  BORDER_DARK: 0xff27272a,
+  BORDER_DISABLED: 0xff52525b,
+}
 
 // ============================================
-// Valores tipográficos
+// Escala tipográfica 10-foot UI (1920x1080)
 // ============================================
 export const TYPOGRAPHY = {
-    FONT_FAMILY: 'Regular', // Lightning usa fuentes registradas
-    FONT_SIZE_SMALL: 14,
-    FONT_SIZE_NORMAL: 16,
-    FONT_SIZE_LARGE: 18,
-    FONT_SIZE_XLARGE: 32,
-};
+  FONT_FAMILY: 'Regular',
+  FONT_SIZE_XS: 16,
+  FONT_SIZE_SMALL: 19,
+  FONT_SIZE_NORMAL: 22,
+  FONT_SIZE_LARGE: 26,
+  FONT_SIZE_XLARGE: 36,
+  FONT_SIZE_HERO: 46,
+}
 
 // ============================================
-// Radii de bordes
+// Radios de bordes
 // ============================================
 export const BORDER_RADIUS = {
-    SMALL: 4,
-    MEDIUM: 8,
-    LARGE: 12,
-    PILL: 20,
-    CIRCLE: 50,
-};
+  SMALL: 4,
+  MEDIUM: 6,
+  LARGE: 10,
+  PILL: 26,
+  CIRCLE: 50,
+}
 
 // ============================================
-// Espaciado y tamaños comunes
+// Espaciado TV (incluye margen seguro / overscan)
 // ============================================
 export const SPACING = {
-    GAP_SMALL: 8,
-    GAP_MEDIUM: 12,
-    GAP_LARGE: 15,
-    GAP_XLARGE: 20,
-
-    PADDING_SMALL: 8,
-    PADDING_MEDIUM: 10,
-    PADDING_LARGE: 20,
-};
+  SAFE_X: 64,
+  SAFE_Y: 40,
+  GAP_SMALL: 8,
+  GAP_MEDIUM: 16,
+  GAP_LARGE: 24,
+  GAP_XLARGE: 32,
+  PADDING_SMALL: 8,
+  PADDING_MEDIUM: 14,
+  PADDING_LARGE: 24,
+}
 
 // ============================================
-// Efectos de transición y animación
+// Transiciones ágiles para D-Pad
 // ============================================
 export const TRANSITIONS = {
-    DURATION_FAST: 0.2,
-    DURATION_NORMAL: 0.3,
-    DURATION_SLOW: 0.5,
-};
+  DURATION_FAST: 0.15,
+  DURATION_NORMAL: 0.22,
+  DURATION_SLOW: 0.35,
+}
 
 // ============================================
 // Tamaños de componentes
 // ============================================
 export const COMPONENT_SIZE = {
-    // Botones
-    BUTTON_HEIGHT: 50,
-    BUTTON_HEIGHT_SMALL: 36,
-
-    // Cards
-    CARD_WIDTH: 240,
-    CARD_HEIGHT: 250,
-
-    // Logos/Avatares
-    LOGO_SMALL: 50,
-    LOGO_MEDIUM: 80,
-
-    // Scroll Arrows
-    ARROW_SIZE: 44,
-};
+  BUTTON_HEIGHT: 52,
+  BUTTON_HEIGHT_SMALL: 38,
+  CARD_WIDTH: 340,
+  CARD_HEIGHT: 248,
+  LOGO_SMALL: 36,
+  LOGO_MEDIUM: 68,
+  ARROW_SIZE: 44,
+}

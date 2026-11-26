@@ -1,72 +1,112 @@
-import { Lightning, Utils } from '@lightningjs/sdk';
+import { Lightning } from '@lightningjs/sdk'
+import { COLORS, TYPOGRAPHY } from '../constants/colors.js'
 
 export default class StatusDisplay extends Lightning.Component {
-    static _template() {
-        return {
-            w: 1920,
-            h: 1080,
-            alpha: 0, // Oculto por defecto (equivale a tu "return null")
+  static _template() {
+    return {
+      w: 1920,
+      h: 936,
+      alpha: 0,
 
-            Container: {
-                mount: 0.5,
-                x: 960, // Centro de la pantalla en X
-                y: 540, // Centro de la pantalla en Y
+      Container: {
+        mount: 0.5,
+        x: 960,
+        y: 440,
 
-                Spinner: {
-                    mount: 0.5,
-                    x: 0,
-                    y: -60,
-                    alpha: 0,
-                    // Si tienes un asset para el spinner, descomenta la siguiente línea:
-                    // src: Utils.asset('images/spinner.png'),
+        AccentBar: {
+          mount: 0.5,
+          x: 0,
+          y: -48,
+          w: 64,
+          h: 6,
+          rect: true,
+          color: COLORS.NETFLIX_RED,
+        },
 
-                    // Mientras tanto, usamos un texto o icono temporal que girará
-                    text: {
-                        text: '↻',
-                        fontSize: 64,
-                        textAlign: 'center'
-                    }
-                },
+        Message: {
+          mountX: 0.5,
+          x: 0,
+          y: -16,
+          text: {
+            text: '',
+            fontSize: 30,
+            fontStyle: 'bold',
+            fontFace: TYPOGRAPHY.FONT_FAMILY,
+            textColor: COLORS.TEXT_WHITE,
+            textAlign: 'center',
+          },
+        },
 
-                Message: {
-                    mountX: 0.5,
-                    x: 0,
-                    y: 20,
-                    text: {
-                        text: '',
-                        fontSize: 32,
-                        fontFace: 'Regular',
-                        textColor: 0xffffffff,
-                        textAlign: 'center'
-                    }
-                }
-            }
-        };
+        SubMessage: {
+          mountX: 0.5,
+          x: 0,
+          y: 34,
+          text: {
+            text: '',
+            fontSize: 20,
+            fontFace: TYPOGRAPHY.FONT_FAMILY,
+            textColor: COLORS.TEXT_GRAY,
+            textAlign: 'center',
+          },
+        },
+      },
     }
+  }
 
-    _init() {
+  _init() {
+    this._pulseAnim = this.tag('Container.AccentBar').animation({
+      duration: 1.1,
+      repeat: -1,
+      actions: [
+        { p: 'w', v: { 0: 48, 0.5: 140, 1: 48 } },
+        { p: 'alpha', v: { 0: 0.5, 0.5: 1, 1: 0.5 } },
+      ],
+    })
+  }
+
+  _detach() {
+    if (this._pulseAnim) {
+      this._pulseAnim.stop()
     }
+  }
 
-    // Este setter equivale a recibir los "props" en React
-    set status(data) {
-        const { isFetching, isLoading, hasChannels, hasFilteredChannels, searchText, hasActiveFilters } = data;
+  set status(data) {
+    const {
+      isFetching,
+      isLoading,
+      hasChannels,
+      hasFilteredChannels,
+      searchText,
+      hasActiveFilters,
+    } = data
 
-        // Ocultamos el spinner por defecto en cada actualización
-        this.tag('Spinner').alpha = 0;
-        this._isLoadingFlag = isFetching || isLoading;
+    const loading = Boolean(isFetching || isLoading)
 
-        if (this._isLoadingFlag) {
-            this.alpha = 1;
-            this.tag('Spinner').alpha = 1;
-            this.tag('Message').text.text = 'Conectando con el universo del stream argentino...';
-        } else if (!hasChannels) {
-            this.alpha = 1;
-            this.tag('Message').text.text = 'No se encontraron canales configurados.';
-        } else if (!hasFilteredChannels && (searchText || hasActiveFilters)) {
-            this.alpha = 1;
-            this.tag('Message').text.text = 'No hay resultados para la búsqueda actual.';
-        } else {
-            this.alpha = 0; // Ninguna condición se cumple, se oculta todo (return null)
-        }
+    if (loading) {
+      this.alpha = 1
+      this.tag('Container.Message').text.text = 'Cargando programación en vivo...'
+      this.tag('Container.SubMessage').text.text =
+        'Verificando señales activas y depurando transmisiones'
+      if (this._pulseAnim && !this._pulseAnim.isPlaying()) {
+        this._pulseAnim.start()
+      }
+    } else if (!hasChannels && (searchText || hasActiveFilters || !hasFilteredChannels)) {
+      if (this._pulseAnim) this._pulseAnim.stop()
+      this.tag('Container.AccentBar').w = 64
+      this.tag('Container.AccentBar').alpha = 1
+      this.alpha = 1
+      this.tag('Container.Message').text.text = 'No encontramos canales con esos filtros'
+      this.tag('Container.SubMessage').text.text =
+        'Probá limpiar la búsqueda o cambiar la provincia seleccionada en el menú superior.'
+    } else if (!hasChannels) {
+      if (this._pulseAnim) this._pulseAnim.stop()
+      this.alpha = 1
+      this.tag('Container.Message').text.text = 'No se pudieron obtener los canales'
+      this.tag('Container.SubMessage').text.text =
+        'Seleccioná "Actualizar" en la barra superior para reintentar.'
+    } else {
+      if (this._pulseAnim) this._pulseAnim.stop()
+      this.alpha = 0
     }
+  }
 }

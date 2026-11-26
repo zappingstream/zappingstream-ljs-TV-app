@@ -28,11 +28,17 @@ jobs:
           if [ ! -f config.xml ]; then
             echo '<?xml version="1.0" encoding="UTF-8"?>
             <widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://zapping.app/ZappingApp" version="1.0.0" viewmodes="maximized">
-                <tizen:application id="ZappingApp.Zapping" package="ZappingApp" required_version="2.3"/>
+                <tizen:application id="ZappingApp.Zapping" package="ZappingApp" required_version="3.0"/>
                 <content src="index.html"/>
+                <access origin="*" subdomains="true"/>
+                <tizen:allow-navigation>*youtube.com* *youtube-nocookie.com* *wsrv.nl*</tizen:allow-navigation>
                 <feature name="http://tizen.org/feature/screen.size.all"/>
+                <tizen:privilege name="http://tizen.org/privilege/internet"/>
+                <tizen:privilege name="http://tizen.org/privilege/tv.audio"/>
+                <tizen:profile name="tv"/>
+                <tizen:setting screen-orientation="landscape" context-menu="enable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
                 <icon src="icon.png"/>
-                <name>Zapping</name>
+                <name>ZappingStream</name>
             </widget>' > config.xml
           fi
 
