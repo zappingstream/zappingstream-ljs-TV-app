@@ -379,7 +379,7 @@ export default class App extends Lightning.Component {
 
     if (hasFiltered && !this._isLoadingChannels) {
       const sharedCallbacks = {
-        navigateYouTube: (url) => this._openPlayer(url),
+        navigateYouTube: (url, videoMeta) => this._openPlayer(url, videoMeta),
         toggleInfo: (channelRef) => this._openInfoModal(channelRef),
         abrirCanal: (channel) => this._playChannel(channel),
         abrirCanalOnStreams: (channel) => this._playChannel(channel),
@@ -564,19 +564,80 @@ export default class App extends Lightning.Component {
 
     const activeVideos = channel.ActiveList || Object.values(channel.Actives || {})
     if (activeVideos.length > 0 && activeVideos[0].VideoId) {
-      this._openPlayer(`https://www.youtube.com/watch?v=${activeVideos[0].VideoId}`)
+      const mainVid = activeVideos[0]
+      this._openPlayer(`https://www.youtube.com/watch?v=${mainVid.VideoId}`, {
+        ...mainVid,
+        Live: mainVid.Live !== false,
+      })
       return
     }
 
     this._openChannelTransmissions(channel)
   }
 
-  _openPlayer(url) {
+  _resolvePlaybackMeta(videoId, rawMeta = null) {
+    let source = rawMeta
+    let bucketType = null
+
+    if (!source && videoId && this._allChannels) {
+      for (let i = 0; i < this._allChannels.length; i++) {
+        const ch = this._allChannels[i]
+        if (ch.Actives && ch.Actives[videoId]) {
+          source = ch.Actives[videoId]
+          bucketType = 'active'
+          break
+        }
+        if (ch.Past && ch.Past[videoId]) {
+          source = ch.Past[videoId]
+          bucketType = 'past'
+          break
+        }
+        if (ch.Upcoming && ch.Upcoming[videoId]) {
+          source = ch.Upcoming[videoId]
+          bucketType = 'upcoming'
+          break
+        }
+      }
+    }
+
+    if (!source) {
+      return { isLive: true, isPremiere: false, isPast: false, referenceDate: '' }
+    }
+
+    const isLive = Boolean(bucketType === 'active' || source.Live)
+    const isPremiere = Boolean(source.IsPremiere || source.WasPremiere)
+    const isPast = Boolean(
+      !isLive && (bucketType === 'past' || source.IsPast || source.ActualEndTime || source.EndedAt),
+    )
+    const referenceDate = isPast
+      ? source.ActualEndTime ||
+        source.EndedAt ||
+        source.ActualStartTime ||
+        source.EffectiveStartTime ||
+        source.ScheduledStartTime ||
+        ''
+      : source.ActualStartTime ||
+        source.ScheduledStartTime ||
+        source.EffectiveStartTime ||
+        source.AddedAt ||
+        ''
+
+    return {
+      isLive,
+      isPremiere,
+      isPast,
+      referenceDate,
+    }
+  }
+
+  _openPlayer(url, videoMeta = null) {
     if (!url) return
     const match = url.match(/v=([^&]+)/)
     if (match && match[1]) {
+      const videoId = match[1]
       this._focusedSection = 'player'
-      this.tag('Overlays.Player').videoId = match[1]
+      this.tag('Overlays.Player').playbackMeta = this._resolvePlaybackMeta(videoId, videoMeta)
+      this.tag('Overlays.Player').videoId = videoId
       this.tag('Overlays.Player').alpha = 1
       this.tag('Overlays.Player').visible = true
 
@@ -608,9 +669,13 @@ export default class App extends Lightning.Component {
         value: v.VideoId,
       })),
       onSelect: (videoId) => {
+        const chosen = activeVideos.find((v) => v.VideoId === videoId) || null
         this.tag('Overlays.Select').alpha = 0
         this.tag('Overlays.Select').visible = false
-        this._openPlayer(`https://www.youtube.com/watch?v=${videoId}`)
+        this._openPlayer(
+          `https://www.youtube.com/watch?v=${videoId}`,
+          chosen ? { ...chosen, Live: chosen.Live !== false } : null,
+        )
       },
     }
     this._refocus()

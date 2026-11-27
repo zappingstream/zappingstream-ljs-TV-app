@@ -281,7 +281,10 @@ class EpgEvent extends Lightning.Component {
 
   _handleEnter() {
     if (this._item && this._item.navigateYouTube && this._item.ev) {
-      this._item.navigateYouTube(`https://www.youtube.com/watch?v=${this._item.ev.VideoId}`)
+      this._item.navigateYouTube(
+        `https://www.youtube.com/watch?v=${this._item.ev.VideoId}`,
+        this._item.ev,
+      )
     }
     return true
   }
