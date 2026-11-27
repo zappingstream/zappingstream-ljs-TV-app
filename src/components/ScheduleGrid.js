@@ -10,6 +10,8 @@ const EVENT_W = 336
 const EVENT_H = 254
 const EVENT_STEP = 356 // 336 + 20 gap
 const ROW_STRIDE = 276 // 254 + 22 gap
+const SIDEBAR_W = 224
+const BORDER = 4
 
 // ==========================================
 // 1. Píldora de Día (DayButton)
@@ -125,7 +127,6 @@ class EpgEvent extends Lightning.Component {
         h: EVENT_H,
         rect: true,
         color: COLORS.BG_DARK,
-        shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.MEDIUM },
         clipping: true,
 
         VideoWrapper: {
@@ -139,19 +140,18 @@ class EpgEvent extends Lightning.Component {
         TimeBadge: {
           x: 10,
           y: 10,
-          h: 28,
+          h: 26,
           w: 92,
           rect: true,
           color: 0xd90a0a0c,
-          shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.SMALL },
           zIndex: 2,
           Label: {
-            x: 10,
+            x: 9,
             mountY: 0.5,
-            y: 15,
+            y: 14,
             text: {
               text: '',
-              fontSize: 16,
+              fontSize: 15,
               fontStyle: 'bold',
               fontFace: TYPOGRAPHY.FONT_FAMILY,
               textColor: COLORS.TEXT_WHITE,
@@ -186,18 +186,24 @@ class EpgEvent extends Lightning.Component {
 
       FocusRing: {
         alpha: 0,
-        x: -3,
-        y: -3,
-        w: EVENT_W + 6,
-        h: EVENT_H + 6,
-        rect: true,
-        color: COLORS.TRANSPARENT,
-        shader: {
-          type: Lightning.shaders.RoundedRectangle,
-          radius: BORDER_RADIUS.LARGE,
-          stroke: 4,
-          strokeColor: COLORS.FOCUS_WHITE,
+        Top: {
+          x: -BORDER,
+          y: -BORDER,
+          w: EVENT_W + BORDER * 2,
+          h: BORDER,
+          rect: true,
+          color: COLORS.FOCUS_WHITE,
         },
+        Bottom: {
+          x: -BORDER,
+          y: EVENT_H,
+          w: EVENT_W + BORDER * 2,
+          h: BORDER,
+          rect: true,
+          color: COLORS.FOCUS_WHITE,
+        },
+        Left: { x: -BORDER, y: 0, w: BORDER, h: EVENT_H, rect: true, color: COLORS.FOCUS_WHITE },
+        Right: { x: EVENT_W, y: 0, w: BORDER, h: EVENT_H, rect: true, color: COLORS.FOCUS_WHITE },
       },
     }
   }
@@ -217,7 +223,7 @@ class EpgEvent extends Lightning.Component {
       timeText = `● ${start}`
     }
 
-    const badgeW = Math.max(timeText.length * 10 + 20, 74)
+    const badgeW = Math.max(timeText.length * 9 + 20, 72)
     this.tag('CardBody.TimeBadge').patch({
       w: badgeW,
       color: ev.Live ? COLORS.NETFLIX_RED : 0xd90a0a0c,
@@ -229,9 +235,12 @@ class EpgEvent extends Lightning.Component {
       },
     })
 
+    const hasStreamThumb = Boolean(ev.ThumbnailUrl)
     const rawImageUrl = ev.ThumbnailUrl || ev.channel.ChannelImgUrl || ''
+
     this.tag('CardBody.VideoWrapper').item = {
       imageUrl: rawImageUrl,
+      isLogoMode: !hasStreamThumb,
       cacheKey: ev.Live ? ev.channel.LastActivityAt : '',
       altText: ev.Title,
       fallbackText: ev.channel.ChannelName,
@@ -247,7 +256,6 @@ class EpgEvent extends Lightning.Component {
   _focus() {
     this.patch({
       zIndex: 10,
-      smooth: { scale: 1.03 },
       FocusRing: { alpha: 1 },
       CardBody: {
         MetaArea: {
@@ -261,7 +269,6 @@ class EpgEvent extends Lightning.Component {
   _unfocus() {
     this.patch({
       zIndex: 1,
-      smooth: { scale: 1.0 },
       FocusRing: { alpha: 0 },
       CardBody: {
         MetaArea: {
@@ -291,14 +298,13 @@ class EpgRow extends Lightning.Component {
       Sidebar: {
         x: SPACING.SAFE_X,
         y: 0,
-        w: 224,
+        w: SIDEBAR_W,
         h: EVENT_H,
         Card: {
-          w: 224,
+          w: SIDEBAR_W,
           h: EVENT_H,
           rect: true,
           color: COLORS.BG_DARK,
-          shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.MEDIUM },
 
           Logo: {
             x: 80,
@@ -306,18 +312,16 @@ class EpgRow extends Lightning.Component {
             w: 64,
             h: 64,
             alpha: 0,
-            shader: { type: Lightning.shaders.RoundedRectangle, radius: 32 },
           },
 
           LiveDot: {
             alpha: 0,
-            x: 132,
-            y: 72,
-            w: 14,
-            h: 14,
+            x: 134,
+            y: 74,
+            w: 12,
+            h: 12,
             rect: true,
             color: COLORS.NETFLIX_RED,
-            shader: { type: Lightning.shaders.RoundedRectangle, radius: 7 },
           },
 
           Name: {
@@ -340,16 +344,15 @@ class EpgRow extends Lightning.Component {
 
           InfoPill: {
             x: 24,
-            y: 192,
+            y: 194,
             w: 176,
-            h: 40,
+            h: 38,
             rect: true,
             color: COLORS.BG_PANEL,
-            shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.PILL },
             Label: {
               mount: 0.5,
               x: 88,
-              y: 21,
+              y: 20,
               text: {
                 text: 'Info canal',
                 fontSize: 16,
@@ -363,17 +366,30 @@ class EpgRow extends Lightning.Component {
 
         SidebarFocusRing: {
           alpha: 0,
-          x: -3,
-          y: -3,
-          w: 230,
-          h: EVENT_H + 6,
-          rect: true,
-          color: COLORS.TRANSPARENT,
-          shader: {
-            type: Lightning.shaders.RoundedRectangle,
-            radius: BORDER_RADIUS.LARGE,
-            stroke: 4,
-            strokeColor: COLORS.FOCUS_WHITE,
+          Top: {
+            x: -BORDER,
+            y: -BORDER,
+            w: SIDEBAR_W + BORDER * 2,
+            h: BORDER,
+            rect: true,
+            color: COLORS.FOCUS_WHITE,
+          },
+          Bottom: {
+            x: -BORDER,
+            y: EVENT_H,
+            w: SIDEBAR_W + BORDER * 2,
+            h: BORDER,
+            rect: true,
+            color: COLORS.FOCUS_WHITE,
+          },
+          Left: { x: -BORDER, y: 0, w: BORDER, h: EVENT_H, rect: true, color: COLORS.FOCUS_WHITE },
+          Right: {
+            x: SIDEBAR_W,
+            y: 0,
+            w: BORDER,
+            h: EVENT_H,
+            rect: true,
+            color: COLORS.FOCUS_WHITE,
           },
         },
       },
@@ -391,7 +407,7 @@ class EpgRow extends Lightning.Component {
 
   _construct() {
     this._index = 1 // 0 = Sidebar del canal, 1..N = Eventos
-    this._poolSize = 12
+    this._poolSize = 10
     this._eventsPool = null
   }
 
@@ -422,7 +438,7 @@ class EpgRow extends Lightning.Component {
     const { row, toggleInfo } = data
 
     const logoSrc = row.channel.ChannelImgUrl
-      ? getOptimizedImageUrl(row.channel.ChannelImgUrl, 128)
+      ? getOptimizedImageUrl(row.channel.ChannelImgUrl, 84, '', 65)
       : ''
     if (logoSrc) {
       if (this._lastLogoSrc !== logoSrc) {
@@ -463,7 +479,7 @@ class EpgRow extends Lightning.Component {
     })
 
     this._updateSidebarFocusVisual()
-    this._updateScroll(true)
+    this._updateScroll()
   }
 
   _updateSidebarFocusVisual() {
@@ -487,7 +503,7 @@ class EpgRow extends Lightning.Component {
     if (this._index > 0) {
       this._index--
       this._updateSidebarFocusVisual()
-      this._updateScroll(false)
+      this._updateScroll()
       this._refocus()
       return true
     }
@@ -498,18 +514,18 @@ class EpgRow extends Lightning.Component {
     if (this._eventsData && this._index < this._eventsData.length) {
       this._index++
       this._updateSidebarFocusVisual()
-      this._updateScroll(false)
+      this._updateScroll()
       this._refocus()
       return true
     }
     return false
   }
 
-  _updateScroll(instant = false) {
+  _updateScroll() {
     if (!this._eventsData || this._eventsData.length === 0) return
 
     const evIndex = Math.max(0, this._index - 1)
-    const trackW = 1920 - 308 - SPACING.SAFE_X // 1548px
+    const trackW = 1920 - 308 - SPACING.SAFE_X
     const totalW = this._eventsData.length * EVENT_STEP - 20
 
     let targetX = 8
@@ -519,17 +535,8 @@ class EpgRow extends Lightning.Component {
       targetX = Math.max(minX, Math.min(8, rawX))
     }
 
-    if (instant) {
-      this.tag('TrackBounds.Slider').x = targetX
-    } else {
-      this.tag('TrackBounds.Slider').patch({
-        smooth: { x: [targetX, { duration: 0.16 }] },
-      })
-    }
+    this.tag('TrackBounds.Slider').x = targetX
 
-    // IMPORTANTE: Calculamos el rango visible [startIdx, endIdx] en base a targetX real del Slider
-    // (y no solo evIndex - 1), para que cuando el foco arranque en un vivo a la derecha o al final
-    // de la fila TODAS las tarjetas visibles a su izquierda se rendericen desde el primer cuadro.
     const leftVisibleCoord = Math.max(0, -targetX)
     const rightVisibleCoord = leftVisibleCoord + trackW
     const startIdx = Math.max(0, Math.floor(leftVisibleCoord / EVENT_STEP) - 1)
@@ -629,7 +636,7 @@ export default class ScheduleGrid extends Lightning.Component {
   }
 
   _construct() {
-    this._focusY = 0 // 0 = Selector de días, 1..N = Filas de canales
+    this._focusY = 0
     this._dayIndex = 7
     this._rowsComponents = null
     this._rowsData = []
@@ -672,10 +679,10 @@ export default class ScheduleGrid extends Lightning.Component {
 
     this.tag('DaysRailBounds.Slider.Items').children = daysItems
     this._dayButtons = this.tag('DaysRailBounds.Slider.Items').children
-    this._centerDaySlider(true)
+    this._centerDaySlider()
   }
 
-  _centerDaySlider(instant = false) {
+  _centerDaySlider() {
     const railW = 1920 - SPACING.SAFE_X * 2
     const totalW = this._days.length * DAY_BTN_STEP - 14
     const centerOffset = Math.round((railW - DAY_BTN_W) / 2)
@@ -683,13 +690,7 @@ export default class ScheduleGrid extends Lightning.Component {
     const minX = railW - totalW
     const targetX = Math.max(minX, Math.min(0, rawX))
 
-    if (instant) {
-      this.tag('DaysRailBounds.Slider').x = targetX
-    } else {
-      this.tag('DaysRailBounds.Slider').patch({
-        smooth: { x: [targetX, { duration: 0.16 }] },
-      })
-    }
+    this.tag('DaysRailBounds.Slider').x = targetX
   }
 
   _channelHasEventsOnDate(channel, dateObj) {
@@ -717,19 +718,16 @@ export default class ScheduleGrid extends Lightning.Component {
 
     const hasOnDay = (dateObj) => channels.some((ch) => this._channelHasEventsOnDate(ch, dateObj))
 
-    // 1. Priorizar Hoy si tiene eventos
     if (hasOnDay(this._today)) {
       return { date: new Date(this._today), dayIdx: 7 }
     }
 
-    // 2. Buscar el día pasado más reciente con transmisiones (ayer -> hace 7 días)
     for (let idx = 6; idx >= 0; idx--) {
       if (hasOnDay(this._days[idx])) {
         return { date: new Date(this._days[idx]), dayIdx: idx }
       }
     }
 
-    // 3. Si no hay pasadas, buscar la próxima fecha futura más cercana
     for (let idx = 8; idx < this._days.length; idx++) {
       if (hasOnDay(this._days[idx])) {
         return { date: new Date(this._days[idx]), dayIdx: idx }
@@ -752,7 +750,7 @@ export default class ScheduleGrid extends Lightning.Component {
       if (best) {
         this._selectedDate = best.date
         this._dayIndex = best.dayIdx
-        this._centerDaySlider(true)
+        this._centerDaySlider()
       }
       this._pendingAutoFocusRow = true
     }
@@ -859,7 +857,7 @@ export default class ScheduleGrid extends Lightning.Component {
     }
 
     if (!this._rowsComponents) {
-      this._poolSize = 8
+      this._poolSize = 6
       const rowItems = []
       for (let i = 0; i < this._poolSize; i++) {
         rowItems.push({ type: EpgRow, alpha: 0, y: -9999 })
@@ -881,7 +879,7 @@ export default class ScheduleGrid extends Lightning.Component {
       this._focusY = this._rowsData.length
     }
 
-    this._updateScrollVertical(true)
+    this._updateScrollVertical()
     if (this.hasFocus()) {
       this._refocus()
     }
@@ -896,7 +894,7 @@ export default class ScheduleGrid extends Lightning.Component {
   _handleUp() {
     if (this._focusY > 0) {
       this._focusY--
-      this._updateScrollVertical(false)
+      this._updateScrollVertical()
       this._refocus()
       return true
     }
@@ -907,7 +905,7 @@ export default class ScheduleGrid extends Lightning.Component {
     if (this._isValidatingDay) return true
     if (this._rowsData && this._focusY < this._rowsData.length) {
       this._focusY++
-      this._updateScrollVertical(false)
+      this._updateScrollVertical()
       this._refocus()
       return true
     }
@@ -917,7 +915,7 @@ export default class ScheduleGrid extends Lightning.Component {
   _handleLeft() {
     if (this._focusY === 0 && this._dayIndex > 0) {
       this._dayIndex--
-      this._centerDaySlider(false)
+      this._centerDaySlider()
       this._refocus()
       return true
     }
@@ -927,14 +925,14 @@ export default class ScheduleGrid extends Lightning.Component {
   _handleRight() {
     if (this._focusY === 0 && this._dayButtons && this._dayIndex < this._dayButtons.length - 1) {
       this._dayIndex++
-      this._centerDaySlider(false)
+      this._centerDaySlider()
       this._refocus()
       return true
     }
     return false
   }
 
-  _updateScrollVertical(instant = false) {
+  _updateScrollVertical() {
     const rowIndex = Math.max(0, this._focusY - 1)
     const viewportH = 840
     const totalH = this._rowsData.length * ROW_STRIDE - 22
@@ -946,17 +944,10 @@ export default class ScheduleGrid extends Lightning.Component {
       targetY = Math.max(minY, Math.min(4, rawY))
     }
 
-    if (instant) {
-      this.tag('EpgContainerBounds.Slider').y = targetY
-    } else {
-      this.tag('EpgContainerBounds.Slider').patch({
-        smooth: { y: [targetY, { duration: 0.16 }] },
-      })
-    }
+    this.tag('EpgContainerBounds.Slider').y = targetY
 
     if (!this._rowsData || this._rowsData.length === 0) return
 
-    // Rango vertical visible calculado en base a targetY real del Slider
     const topVisibleCoord = Math.max(0, -targetY)
     const bottomVisibleCoord = topVisibleCoord + viewportH
     const startIdx = Math.max(0, Math.floor(topVisibleCoord / ROW_STRIDE) - 1)

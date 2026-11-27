@@ -43,7 +43,7 @@ export default class ChannelCategoryRow extends Lightning.Component {
 
   _init() {
     this._index = 0
-    this._poolSize = 12
+    this._poolSize = 10
     const items = []
     for (let i = 0; i < this._poolSize; i++) {
       items.push({ type: ChannelCard, alpha: 0, x: -9999 })
@@ -147,7 +147,7 @@ export default class ChannelCategoryRow extends Lightning.Component {
     return false
   }
 
-  _updateScroll(instant = false) {
+  _updateScroll() {
     if (!this._channelData || this._channelData.length === 0) return
 
     const totalContentWidth =
@@ -162,13 +162,8 @@ export default class ChannelCategoryRow extends Lightning.Component {
       targetX = SPACING.SAFE_X
     }
 
-    if (instant) {
-      this.tag('Slider').x = targetX
-    } else {
-      this.tag('Slider').patch({
-        smooth: { x: [targetX, { duration: 0.18 }] },
-      })
-    }
+    // Desplazamiento directo sin interpolación pesada para respuesta instantánea en Smart TV
+    this.tag('Slider').x = targetX
 
     // Ventana de virtualización basada en la posición real targetX del Slider
     const leftVisibleCoord = Math.max(0, SPACING.SAFE_X - targetX)

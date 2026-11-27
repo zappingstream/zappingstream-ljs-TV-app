@@ -320,7 +320,7 @@ export default class App extends Lightning.Component {
     this._refocus()
   }
 
-  _syncRailsScroll(instant = false) {
+  _syncRailsScroll() {
     const liveRow = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider.CardsLive')
     const demandRow = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider.CardsDemand')
     const slider = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider')
@@ -333,13 +333,7 @@ export default class App extends Lightning.Component {
       targetY = -256
     }
 
-    if (instant) {
-      slider.y = targetY
-    } else {
-      slider.patch({
-        smooth: { y: [targetY, { duration: 0.2 }] },
-      })
-    }
+    slider.y = targetY
 
     const activeRow =
       this._contentRowIndex === 0 && hasLive

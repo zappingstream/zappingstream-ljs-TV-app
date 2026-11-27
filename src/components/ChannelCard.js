@@ -1,25 +1,28 @@
 import { Lightning } from '@lightningjs/sdk'
 import VideoCard from './VideoCard.js'
-import { COLORS, TYPOGRAPHY, BORDER_RADIUS, COMPONENT_SIZE } from '../constants/colors.js'
+import { COLORS, TYPOGRAPHY, COMPONENT_SIZE } from '../constants/colors.js'
 import { getOptimizedImageUrl } from '../utils.js'
+
+const W = COMPONENT_SIZE.CARD_WIDTH
+const H = COMPONENT_SIZE.CARD_HEIGHT
+const BORDER = 4
 
 export default class ChannelCard extends Lightning.Component {
   static _template() {
     return {
-      w: COMPONENT_SIZE.CARD_WIDTH,
-      h: COMPONENT_SIZE.CARD_HEIGHT,
+      w: W,
+      h: H,
       Body: {
-        w: COMPONENT_SIZE.CARD_WIDTH,
-        h: COMPONENT_SIZE.CARD_HEIGHT,
+        w: W,
+        h: H,
         rect: true,
         color: COLORS.BG_DARK,
-        shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.MEDIUM },
         clipping: true,
 
         Thumb: {
           x: 0,
           y: 0,
-          w: COMPONENT_SIZE.CARD_WIDTH,
+          w: W,
           h: 191,
           type: VideoCard,
         },
@@ -28,18 +31,17 @@ export default class ChannelCard extends Lightning.Component {
           alpha: 0,
           x: 10,
           y: 10,
-          h: 26,
-          w: 112,
+          h: 24,
+          w: 108,
           rect: true,
           color: 0xd90a0a0c,
-          shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.SMALL },
           Label: {
             mount: 0.5,
-            x: 56,
-            y: 14,
+            x: 54,
+            y: 13,
             text: {
               text: '',
-              fontSize: 14,
+              fontSize: 13,
               fontStyle: 'bold',
               fontFace: TYPOGRAPHY.FONT_FAMILY,
               textColor: COLORS.TEXT_WHITE,
@@ -50,22 +52,21 @@ export default class ChannelCard extends Lightning.Component {
         MetaStrip: {
           x: 0,
           y: 191,
-          w: COMPONENT_SIZE.CARD_WIDTH,
+          w: W,
           h: 57,
           rect: true,
           color: COLORS.BG_CARD,
 
           Logo: {
             x: 12,
-            y: 12,
-            w: 33,
-            h: 33,
+            y: 13,
+            w: 31,
+            h: 31,
             alpha: 0,
-            shader: { type: Lightning.shaders.RoundedRectangle, radius: 17 },
           },
 
           ChannelTitle: {
-            x: 54,
+            x: 52,
             y: 7,
             text: {
               text: '',
@@ -74,13 +75,13 @@ export default class ChannelCard extends Lightning.Component {
               fontFace: TYPOGRAPHY.FONT_FAMILY,
               textColor: COLORS.TEXT_WHITE,
               maxLines: 1,
-              wordWrapWidth: 274,
+              wordWrapWidth: 276,
               textOverflow: 'ellipsis',
             },
           },
 
           Subtitle: {
-            x: 54,
+            x: 52,
             y: 31,
             text: {
               text: '',
@@ -88,28 +89,34 @@ export default class ChannelCard extends Lightning.Component {
               fontFace: TYPOGRAPHY.FONT_FAMILY,
               textColor: COLORS.TEXT_GRAY,
               maxLines: 1,
-              wordWrapWidth: 274,
+              wordWrapWidth: 276,
               textOverflow: 'ellipsis',
             },
           },
         },
       },
 
-      // Anillo de foco pre-instanciado (evita recompilar shaders al navegar con el control)
+      // Marco de foco con 4 rectángulos nativos (cero costo de fragment shaders en Smart TV)
       FocusRing: {
         alpha: 0,
-        x: -3,
-        y: -3,
-        w: COMPONENT_SIZE.CARD_WIDTH + 6,
-        h: COMPONENT_SIZE.CARD_HEIGHT + 6,
-        rect: true,
-        color: COLORS.TRANSPARENT,
-        shader: {
-          type: Lightning.shaders.RoundedRectangle,
-          radius: BORDER_RADIUS.LARGE,
-          stroke: 4,
-          strokeColor: COLORS.FOCUS_WHITE,
+        Top: {
+          x: -BORDER,
+          y: -BORDER,
+          w: W + BORDER * 2,
+          h: BORDER,
+          rect: true,
+          color: COLORS.FOCUS_WHITE,
         },
+        Bottom: {
+          x: -BORDER,
+          y: H,
+          w: W + BORDER * 2,
+          h: BORDER,
+          rect: true,
+          color: COLORS.FOCUS_WHITE,
+        },
+        Left: { x: -BORDER, y: 0, w: BORDER, h: H, rect: true, color: COLORS.FOCUS_WHITE },
+        Right: { x: W, y: 0, w: BORDER, h: H, rect: true, color: COLORS.FOCUS_WHITE },
       },
     }
   }
@@ -142,28 +149,26 @@ export default class ChannelCard extends Lightning.Component {
 
     this._activeVideos = activeVideos
     const mainActive = activeVideos.length > 0 ? activeVideos[0] : null
+    const isLiveCard = Boolean(isLiveGroup && mainActive)
 
-    // Miniatura 16:9
-    let rawThumb = channel.ChannelImgUrl || ''
-    if (isLiveGroup && mainActive) {
-      rawThumb = mainActive.ThumbnailUrl || channel.ChannelImgUrl || ''
-    } else if (!isLiveGroup && channel.ChannelBannerUrl) {
-      rawThumb = `${channel.ChannelBannerUrl}=w640-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj`
-    }
+    // En Vivo: miniatura 16:9 de la transmisión. On Demand: SIEMPRE el logo del canal centrado.
+    const rawThumb = isLiveCard
+      ? mainActive.ThumbnailUrl || channel.ChannelImgUrl || ''
+      : channel.ChannelImgUrl || ''
 
     this.tag('Body.Thumb').item = {
       imageUrl: rawThumb,
-      cacheKey: isLiveGroup && mainActive ? channel.LastActivityAt : '',
+      isLogoMode: !isLiveCard,
+      cacheKey: isLiveCard ? channel.LastActivityAt : '',
       altText: mainActive ? mainActive.Title : channel.ChannelName,
       fallbackText: channel.ChannelName,
-      isLive: Boolean(isLiveGroup && mainActive && mainActive.Live !== false),
+      isLive: Boolean(isLiveCard && mainActive.Live !== false),
       isPremiere: Boolean(mainActive && mainActive.IsPremiere),
     }
 
-    // Indicador de múltiples transmisiones simultáneas
-    if (isLiveGroup && activeVideos.length > 1) {
+    if (isLiveCard && activeVideos.length > 1) {
       const text = `${activeVideos.length} EN VIVO`
-      const w = text.length * 8 + 24
+      const w = text.length * 8 + 22
       this.tag('Body.MultiStreamBadge').patch({
         alpha: 1,
         w,
@@ -176,18 +181,19 @@ export default class ChannelCard extends Lightning.Component {
       this.tag('Body.MultiStreamBadge').alpha = 0
     }
 
-    // Logo pequeño + Textos inferiores
-    const logoUrl = channel.ChannelImgUrl ? getOptimizedImageUrl(channel.ChannelImgUrl, 80) : ''
-    if (logoUrl) {
+    // Solo cargamos el mini-avatar inferior en las tarjetas En Vivo (en On Demand ya se ve grande arriba)
+    const showMiniLogo = Boolean(isLiveCard && channel.ChannelImgUrl)
+    if (showMiniLogo) {
+      const logoUrl = getOptimizedImageUrl(channel.ChannelImgUrl, 56, '', 65)
       if (this._lastLogoUrl !== logoUrl) {
         this._lastLogoUrl = logoUrl
         this.tag('Body.MetaStrip.Logo').alpha = 0.001
         this.tag('Body.MetaStrip.Logo').src = logoUrl
       }
-      this.tag('Body.MetaStrip.ChannelTitle').x = 54
-      this.tag('Body.MetaStrip.Subtitle').x = 54
-      this.tag('Body.MetaStrip.ChannelTitle').text.wordWrapWidth = 274
-      this.tag('Body.MetaStrip.Subtitle').text.wordWrapWidth = 274
+      this.tag('Body.MetaStrip.ChannelTitle').x = 52
+      this.tag('Body.MetaStrip.Subtitle').x = 52
+      this.tag('Body.MetaStrip.ChannelTitle').text.wordWrapWidth = 276
+      this.tag('Body.MetaStrip.Subtitle').text.wordWrapWidth = 276
     } else {
       this._lastLogoUrl = ''
       this.tag('Body.MetaStrip.Logo').alpha = 0
@@ -199,7 +205,7 @@ export default class ChannelCard extends Lightning.Component {
 
     this.tag('Body.MetaStrip.ChannelTitle').text.text = channel.ChannelName || ''
 
-    if (isLiveGroup && mainActive) {
+    if (isLiveCard) {
       this.tag('Body.MetaStrip.Subtitle').text.text = mainActive.Title || 'En vivo ahora'
     } else {
       this.tag('Body.MetaStrip.Subtitle').text.text = channel.ChannelCity
@@ -211,7 +217,6 @@ export default class ChannelCard extends Lightning.Component {
   _focus() {
     this.patch({
       zIndex: 10,
-      smooth: { scale: 1.05 },
       FocusRing: { alpha: 1 },
       Body: {
         MetaStrip: {
@@ -229,7 +234,6 @@ export default class ChannelCard extends Lightning.Component {
   _unfocus() {
     this.patch({
       zIndex: 1,
-      smooth: { scale: 1.0 },
       FocusRing: { alpha: 0 },
       Body: {
         MetaStrip: {

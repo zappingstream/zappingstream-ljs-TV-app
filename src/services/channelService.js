@@ -2,7 +2,6 @@ import { isSameLocalDay } from '../utils.js'
 
 const API_URL = 'https://zappingstream-api.vercel.app/channels'
 
-// Caché en memoria durante la sesión para no volver a consultar videos ya verificados
 const verifiedVideoIds = new Set()
 const deletedVideoIds = new Set()
 const validatedDayKeys = new Set()
@@ -69,26 +68,29 @@ const normalizeVideoMap = (videos, options = {}) => {
   return clean
 }
 
-const findFallbackVideoId = (channel) => {
-  const extractFirst = (collection) => {
-    if (!collection || typeof collection !== 'object') return null
+const findLatestPreviewThumb = (channel) => {
+  const pickFrom = (collection) => {
+    if (!collection || typeof collection !== 'object') return ''
     const list = Array.isArray(collection) ? collection : Object.values(collection)
+    let bestThumb = ''
+    let bestTime = -1
+
     for (let i = 0; i < list.length; i++) {
       const item = list[i]
-      if (
-        item &&
-        item.ToBeCut !== true &&
-        typeof item.VideoId === 'string' &&
-        item.VideoId.trim() !== '' &&
-        !deletedVideoIds.has(item.VideoId.trim())
-      ) {
-        return item.VideoId.trim()
+      if (!item || item.ToBeCut === true || !item.ThumbnailUrl) continue
+      const vid = typeof item.VideoId === 'string' ? item.VideoId.trim() : ''
+      if (vid && deletedVideoIds.has(vid)) continue
+      const t = new Date(getEffectiveDateString(item) || 0).getTime()
+      const safeT = isNaN(t) ? 0 : t
+      if (safeT >= bestTime) {
+        bestTime = safeT
+        bestThumb = item.ThumbnailUrl
       }
     }
-    return null
+    return bestThumb
   }
 
-  return extractFirst(channel.Past) || extractFirst(channel.Upcoming) || null
+  return pickFrom(channel.Past) || pickFrom(channel.Upcoming) || ''
 }
 
 const buildCleanChannel = (rawChannel, minTime, maxTime) => {
@@ -109,7 +111,7 @@ const buildCleanChannel = (rawChannel, minTime, maxTime) => {
 
   return {
     ...rawChannel,
-    FallbackVideoId: rawChannel.FallbackVideoId || findFallbackVideoId(rawChannel),
+    LatestPreviewThumb: rawChannel.LatestPreviewThumb || findLatestPreviewThumb(rawChannel),
     Actives: actives,
     Upcoming: upcoming,
     Past: past,
@@ -117,13 +119,7 @@ const buildCleanChannel = (rawChannel, minTime, maxTime) => {
   }
 }
 
-/**
- * Verifica antes del renderizado WebGL si un video de YouTube fue borrado o puesto en privado.
- * YouTube devuelve HTTP 404 o un placeholder gris de 120x90 para mqdefault.jpg cuando el stream
- * fue eliminado, mientras que cualquier transmisión válida devuelve 320x180.
- * Usar Image() nativo sin crossOrigin no consume memoria de texturas WebGL ni sufre bloqueos CORS.
- */
-const probeSingleVideo = (videoId, timeoutMs = 2200) => {
+const probeSingleVideo = (videoId, timeoutMs = 2000) => {
   if (!videoId) return Promise.resolve(false)
   if (deletedVideoIds.has(videoId)) return Promise.resolve(false)
   if (verifiedVideoIds.has(videoId)) return Promise.resolve(true)
@@ -155,7 +151,6 @@ const probeSingleVideo = (videoId, timeoutMs = 2200) => {
     }
 
     const timer = setTimeout(() => {
-      // Ante red lenta de TV no borramos preventivamente una transmisión válida
       finish(true)
     }, timeoutMs)
 
@@ -175,7 +170,7 @@ const probeSingleVideo = (videoId, timeoutMs = 2200) => {
   })
 }
 
-const probeVideoBatch = async (videoIds, concurrency = 24, timeoutMs = 2200) => {
+const probeVideoBatch = async (videoIds, concurrency = 12, timeoutMs = 2000) => {
   const pending = videoIds.filter(
     (id) => id && !verifiedVideoIds.has(id) && !deletedVideoIds.has(id),
   )
@@ -280,7 +275,7 @@ export const ensureDateChannelsValidated = async (channels, targetDate) => {
     return { channels: purgeDeletedFromChannels(channels), removedCount: 0 }
   }
 
-  const removedCount = await probeVideoBatch(unverified, 24, 2000)
+  const removedCount = await probeVideoBatch(unverified, 14, 1800)
   validatedDayKeys.add(dayKey)
 
   return {
@@ -295,46 +290,38 @@ export const isDatePrevalidated = (targetDate) => {
 }
 
 /**
- * Pre-valida silenciosamente en segundo plano todos los días restantes (-7 a +7)
- * para que al cambiar de día en la grilla los borrados ya estén aplicados sin espera.
+ * Espera a que la pantalla inicial termine de descargar sus logos y miniaturas visibles
+ * y recién después pre-valida suavemente la programación de Hoy sin competir por red ni CPU.
+ * Los demás días se validan bajo demanda justo antes de renderizarse en ScheduleGrid.
  */
 export const prevalidateAllScheduleChannels = async (channels, onUpdated) => {
   if (!Array.isArray(channels) || channels.length === 0) return
 
-  const allIds = new Set()
-  channels.forEach((ch) => {
-    ;[ch.Actives, ch.Upcoming, ch.Past].forEach((bucket) => {
-      if (!bucket) return
-      Object.values(bucket).forEach((v) => {
-        if (v && v.VideoId && !verifiedVideoIds.has(v.VideoId) && !deletedVideoIds.has(v.VideoId)) {
-          allIds.add(v.VideoId)
-        }
-      })
-    })
-  })
+  // Dejar 4 segundos libres para que las tarjetas visibles carguen a máxima velocidad en la TV
+  await new Promise((r) => setTimeout(r, 4000))
 
-  const queue = Array.from(allIds)
-  if (queue.length === 0) return
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const todayKey = toDayKey(today)
+  if (validatedDayKeys.has(todayKey)) return
 
-  const chunkSize = 20
+  const todayIds = collectVideoIdsForDate(channels, today, false).filter(
+    (id) => !verifiedVideoIds.has(id) && !deletedVideoIds.has(id),
+  )
+
   let totalRemoved = 0
-
-  for (let i = 0; i < queue.length; i += chunkSize) {
-    const slice = queue.slice(i, i + chunkSize)
-    const removed = await probeVideoBatch(slice, 12, 2200)
+  const chunkSize = 8
+  for (let i = 0; i < todayIds.length; i += chunkSize) {
+    const slice = todayIds.slice(i, i + chunkSize)
+    const removed = await probeVideoBatch(slice, 6, 2000)
     totalRemoved += removed
-    // Pequeña pausa entre tandas para mantener 60fps en la navegación con control remoto
-    await new Promise((r) => setTimeout(r, 30))
+    await new Promise((r) => setTimeout(r, 180))
   }
+
+  validatedDayKeys.add(todayKey)
 
   if (totalRemoved > 0 && typeof onUpdated === 'function') {
     onUpdated(purgeDeletedFromChannels(channels))
-  }
-}
-
-export const markVideoAsDeleted = (videoId) => {
-  if (videoId) {
-    deletedVideoIds.add(videoId)
   }
 }
 
@@ -362,15 +349,14 @@ export const getChannels = async (options = {}) => {
     const minTime = today.getTime() - SCHEDULE_WINDOW_DAYS * DAY_MS
     const maxTime = today.getTime() + (SCHEDULE_WINDOW_DAYS + 1) * DAY_MS
 
-    // 1. Limpieza sincrónica estructural (ToBeCut, IDs vacíos, duplicados y ventana de fechas)
+    // 1. Limpieza sincrónica de ToBeCut, IDs vacíos, duplicados y ventana de fechas
     const sanitized = data
       .filter((ch) => ch && ch.ChannelName)
       .map((ch) => buildCleanChannel(ch, minTime, maxTime))
 
-    // 2. Pre-validación ANTES del renderizado para transmisiones en vivo + grilla de Hoy
-    const priorityIds = collectVideoIdsForDate(sanitized, today, true)
-    await probeVideoBatch(priorityIds, 24, 2200)
-    validatedDayKeys.add(toDayKey(today))
+    // 2. Validar únicamente las señales activas (pocas y rápidas) al inicio para no frenar el arranque en TV
+    const activeIds = collectVideoIdsForDate(sanitized, null, true)
+    await probeVideoBatch(activeIds, 16, 1800)
 
     return purgeDeletedFromChannels(sanitized)
   } catch (err) {

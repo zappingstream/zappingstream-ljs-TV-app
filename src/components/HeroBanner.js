@@ -1,6 +1,6 @@
 import { Lightning } from '@lightningjs/sdk'
-import { COLORS, TYPOGRAPHY, BORDER_RADIUS } from '../constants/colors.js'
-import { getOptimizedImageUrl } from '../utils.js'
+import { COLORS, TYPOGRAPHY } from '../constants/colors.js'
+import { formatBannerUrl, getOptimizedImageUrl } from '../utils.js'
 
 export default class HeroBanner extends Lightning.Component {
   static _template() {
@@ -22,9 +22,9 @@ export default class HeroBanner extends Lightning.Component {
         clipping: true,
         Backdrop: {
           x: 0,
-          y: -80,
+          y: -45,
           w: 1080,
-          h: 540,
+          h: 440,
           alpha: 0,
         },
         LeftGradient: {
@@ -72,7 +72,6 @@ export default class HeroBanner extends Lightning.Component {
           w: 140,
           rect: true,
           color: COLORS.NETFLIX_RED,
-          shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.SMALL },
           Label: {
             mount: 0.5,
             x: 70,
@@ -101,11 +100,10 @@ export default class HeroBanner extends Lightning.Component {
         },
         Avatar: {
           x: 0,
-          y: 46,
-          w: 48,
-          h: 48,
+          y: 48,
+          w: 46,
+          h: 46,
           alpha: 0,
-          shader: { type: Lightning.shaders.RoundedRectangle, radius: 24 },
         },
         ChannelName: {
           x: 0,
@@ -157,13 +155,12 @@ export default class HeroBanner extends Lightning.Component {
           w: 380,
           rect: true,
           color: 0x24ffffff,
-          shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.MEDIUM },
           Label: {
             mountY: 0.5,
             x: 18,
             y: 23,
             text: {
-              text: '▶  Presioná OK para reproducir',
+              text: '▶  OK para reproducir',
               fontSize: 20,
               fontStyle: 'bold',
               fontFace: TYPOGRAPHY.FONT_FAMILY,
@@ -180,7 +177,7 @@ export default class HeroBanner extends Lightning.Component {
     this._currentBackdropSrc = ''
 
     this.tag('ArtworkWrap.Backdrop').on('txLoaded', () => {
-      this.tag('ArtworkWrap.Backdrop').patch({ smooth: { alpha: 0.85 } })
+      this.tag('ArtworkWrap.Backdrop').alpha = 0.88
     })
 
     this.tag('ArtworkWrap.Backdrop').on('txError', () => {
@@ -216,7 +213,6 @@ export default class HeroBanner extends Lightning.Component {
     const isLive = Boolean(mainActive)
     const isPremiere = Boolean(mainActive && mainActive.IsPremiere)
 
-    // 1. Badge de estado
     let badgeText = 'ON DEMAND'
     let badgeColor = COLORS.BG_ELEVATED
     let badgeW = 144
@@ -236,7 +232,6 @@ export default class HeroBanner extends Lightning.Component {
       },
     })
 
-    // 2. Línea de ubicación y cantidad de señales
     const metaParts = []
     if (channel.ChannelCity) {
       metaParts.push(
@@ -259,15 +254,16 @@ export default class HeroBanner extends Lightning.Component {
       text: { text: metaParts.join('  •  ') },
     })
 
-    // 3. Avatar + Nombre del canal
-    const avatarUrl = channel.ChannelImgUrl ? getOptimizedImageUrl(channel.ChannelImgUrl, 120) : ''
+    const avatarUrl = channel.ChannelImgUrl
+      ? getOptimizedImageUrl(channel.ChannelImgUrl, 80, '', 65)
+      : ''
     if (avatarUrl) {
       if (this._lastAvatarUrl !== avatarUrl) {
         this._lastAvatarUrl = avatarUrl
         this.tag('Info.Avatar').alpha = 0.001
         this.tag('Info.Avatar').src = avatarUrl
       }
-      this.tag('Info.ChannelName').x = 62
+      this.tag('Info.ChannelName').x = 60
     } else {
       this._lastAvatarUrl = ''
       this.tag('Info.Avatar').alpha = 0
@@ -275,7 +271,6 @@ export default class HeroBanner extends Lightning.Component {
     }
     this.tag('Info.ChannelName').text.text = channel.ChannelName || ''
 
-    // 4. Título de transmisión actual y descripción
     if (isLive) {
       this.tag('Info.Headline').text.text = mainActive.Title || 'Transmisión en directo'
       this.tag('Info.Description').text.text =
@@ -285,10 +280,9 @@ export default class HeroBanner extends Lightning.Component {
         channel.ChannelDescription || 'Explorá los programas y emisiones recientes de este canal.'
       this.tag('Info.Description').text.text = channel.ChannelCity
         ? `Canal de streaming desde ${channel.ChannelCity}.`
-        : 'Disponible bajo demanda en YouTube.'
+        : 'Seleccioná OK para ver su historial y grilla de transmisiones.'
     }
 
-    // 5. Indicador de acción (100% interno en la app)
     let ctaText = '▶  OK para ver en vivo'
     if (actives.length > 1) {
       ctaText = `▶  OK para elegir transmisión (${actives.length})`
@@ -301,15 +295,24 @@ export default class HeroBanner extends Lightning.Component {
       Label: { text: { text: ctaText } },
     })
 
-    // 6. Imagen de fondo con debounce corto para no saturar WebGL al hacer scroll rápido
-    const rawBackdrop =
-      (mainActive && mainActive.ThumbnailUrl) ||
-      (channel.ChannelBannerUrl
-        ? `${channel.ChannelBannerUrl}=w1280-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj`
-        : channel.ChannelImgUrl || '')
+    // En la vista previa superior mostramos la foto de portada (Banner o última miniatura de transmisión;
+    // en vivo mostramos la miniatura del stream activo)
+    const bannerFormatted = channel.ChannelBannerUrl
+      ? formatBannerUrl(channel.ChannelBannerUrl)
+      : ''
+    const isBannerPhoto = Boolean(!isLive && bannerFormatted)
+
+    const rawBackdrop = isLive
+      ? mainActive.ThumbnailUrl || bannerFormatted || channel.ChannelImgUrl || ''
+      : bannerFormatted || channel.LatestPreviewThumb || channel.ChannelImgUrl || ''
 
     const nextSrc = rawBackdrop
-      ? getOptimizedImageUrl(rawBackdrop, 720, mainActive ? channel.LastActivityAt : '')
+      ? getOptimizedImageUrl(
+          rawBackdrop,
+          isBannerPhoto ? 640 : 480,
+          isLive ? channel.LastActivityAt : '',
+          66,
+        )
       : ''
 
     if (this._backdropTimer) {
@@ -325,10 +328,17 @@ export default class HeroBanner extends Lightning.Component {
 
     if (this._currentBackdropSrc === nextSrc) return
 
+    // Debounce de 260ms: si el usuario se desplaza rápido con el control remoto, no decodifica imágenes intermedias
     this._backdropTimer = setTimeout(() => {
       this._currentBackdropSrc = nextSrc
-      this.tag('ArtworkWrap.Backdrop').alpha = 0.001
-      this.tag('ArtworkWrap.Backdrop').src = nextSrc
-    }, 90)
+      const backdrop = this.tag('ArtworkWrap.Backdrop')
+      if (isBannerPhoto) {
+        backdrop.patch({ x: 0, y: 15, w: 1080, h: 320 })
+      } else {
+        backdrop.patch({ x: 0, y: -45, w: 1080, h: 440 })
+      }
+      backdrop.alpha = 0.001
+      backdrop.src = nextSrc
+    }, 260)
   }
 }

@@ -1,5 +1,5 @@
 import { Lightning } from '@lightningjs/sdk'
-import { COLORS, TYPOGRAPHY, BORDER_RADIUS } from '../constants/colors.js'
+import { COLORS, TYPOGRAPHY } from '../constants/colors.js'
 
 export default class TVPlayer extends Lightning.Component {
   static _template() {
@@ -13,34 +13,50 @@ export default class TVPlayer extends Lightning.Component {
         x: 64,
         y: 48,
         alpha: 1,
-        w: 640,
+        w: 840,
         h: 60,
         rect: true,
-        color: 0xe6101014,
-        shader: {
-          type: Lightning.shaders.RoundedRectangle,
-          radius: BORDER_RADIUS.MEDIUM,
-          stroke: 2,
-          strokeColor: 0x44ffffff,
-        },
+        color: 0xe8101014,
         RedAccent: {
           x: 0,
-          y: 12,
-          w: 5,
-          h: 36,
+          y: 0,
+          w: 6,
+          h: 60,
           rect: true,
           color: COLORS.NETFLIX_RED,
         },
         Text: {
-          mount: 0.5,
-          x: 320,
+          mountY: 0.5,
+          x: 26,
           y: 31,
           text: {
             text: '↩ Volver   •   OK: Pausar   •   ◀ 15s ▶',
-            fontSize: 22,
+            fontSize: 21,
             fontStyle: 'bold',
             fontFace: TYPOGRAPHY.FONT_FAMILY,
             textColor: COLORS.TEXT_WHITE,
+          },
+        },
+        CcPill: {
+          mountX: 1,
+          mountY: 0.5,
+          x: 822,
+          y: 30,
+          w: 210,
+          h: 40,
+          rect: true,
+          color: COLORS.BG_PANEL,
+          Label: {
+            mount: 0.5,
+            x: 105,
+            y: 21,
+            text: {
+              text: '▲▼ CC: OFF',
+              fontSize: 19,
+              fontStyle: 'bold',
+              fontFace: TYPOGRAPHY.FONT_FAMILY,
+              textColor: COLORS.TEXT_GRAY,
+            },
           },
         },
       },
@@ -52,11 +68,15 @@ export default class TVPlayer extends Lightning.Component {
     this._isClosing = false
     this._focusInterval = null
     this._isPlaying = true
+    this._ccEnabled = false
+    this._loadedWithCcPolicy = false
   }
 
   _active() {
     this._isClosing = false
-    this._createIframe()
+    this._ccEnabled = false
+    this._loadedWithCcPolicy = false
+    this._createIframe(0)
     this._wakeUpControls()
   }
 
@@ -70,7 +90,7 @@ export default class TVPlayer extends Lightning.Component {
     this._videoId = id
     if (this.active) {
       this._destroyIframe()
-      this._createIframe()
+      this._createIframe(0)
     }
   }
 
@@ -78,18 +98,60 @@ export default class TVPlayer extends Lightning.Component {
     this._onCloseCallback = callback
   }
 
-  _createIframe() {
+  _sendPlayerCommand(func, args = []) {
+    if (this._iframe && this._iframe.contentWindow) {
+      this._iframe.contentWindow.postMessage(
+        JSON.stringify({
+          event: 'command',
+          func,
+          args,
+        }),
+        '*',
+      )
+    }
+  }
+
+  /**
+   * Fuerza el encendido o apagado real de los módulos de subtítulos (captions y cc en vivo)
+   * dentro del reproductor HTML5 embebido de YouTube.
+   */
+  _applyCaptionsState() {
+    if (!this._iframe || !this._iframe.contentWindow) return
+
+    if (this._ccEnabled) {
+      this._sendPlayerCommand('loadModule', ['captions'])
+      this._sendPlayerCommand('loadModule', ['cc'])
+      this._sendPlayerCommand('setOption', ['captions', 'track', { languageCode: 'es' }])
+      this._sendPlayerCommand('setOption', ['cc', 'track', { languageCode: 'es' }])
+      this._sendPlayerCommand('setOption', ['captions', 'reload', true])
+    } else {
+      this._sendPlayerCommand('setOption', ['captions', 'track', {}])
+      this._sendPlayerCommand('setOption', ['cc', 'track', {}])
+      this._sendPlayerCommand('unloadModule', ['captions'])
+      this._sendPlayerCommand('unloadModule', ['cc'])
+    }
+  }
+
+  _createIframe(resumeSeconds = 0) {
     if (this._iframe || !this._videoId) return
 
-    this._currentTime = 0
+    this._currentTime = resumeSeconds > 0 ? resumeSeconds : 0
     this._duration = 0
+    this._appliedInitialCc = false
 
     this._messageListener = (event) => {
       try {
         const data = JSON.parse(event.data)
-        if (data.event === 'infoDelivery' && data.info) {
+        if (data.event === 'onReady') {
+          this._applyCaptionsState()
+        } else if (data.event === 'infoDelivery' && data.info) {
           if (data.info.currentTime !== undefined) this._currentTime = data.info.currentTime
           if (data.info.duration !== undefined) this._duration = data.info.duration
+          // Al iniciar la reproducción (playerState === 1), forzamos el estado de CC elegido
+          if (data.info.playerState === 1 && !this._appliedInitialCc) {
+            this._appliedInitialCc = true
+            this._applyCaptionsState()
+          }
         }
       } catch (err) {
         // Ignorar mensajes externos que no sean JSON
@@ -103,9 +165,14 @@ export default class TVPlayer extends Lightning.Component {
       window.location.hostname !== 'localhost'
     const originParam = isRemoteHttps ? `&origin=${encodeURIComponent(window.location.origin)}` : ''
 
+    const ccPolicy = this._ccEnabled ? 1 : 0
+    const ccLang = this._ccEnabled ? '&cc_lang_pref=es' : ''
+    const startParam = resumeSeconds > 2 ? `&start=${Math.floor(resumeSeconds)}` : ''
+    this._loadedWithCcPolicy = this._ccEnabled
+
     this._iframe = document.createElement('iframe')
     this._iframe.className = 'tv-iframe'
-    this._iframe.src = `https://www.youtube-nocookie.com/embed/${this._videoId}?autoplay=1&fs=1&modestbranding=1&rel=0&enablejsapi=1${originParam}`
+    this._iframe.src = `https://www.youtube-nocookie.com/embed/${this._videoId}?autoplay=1&fs=1&modestbranding=1&rel=0&hl=es&cc_load_policy=${ccPolicy}${ccLang}${startParam}&enablejsapi=1${originParam}`
     this._iframe.frameBorder = '0'
     this._iframe.referrerPolicy = 'strict-origin-when-cross-origin'
     this._iframe.allow =
@@ -123,6 +190,7 @@ export default class TVPlayer extends Lightning.Component {
     this._iframe.onload = () => {
       if (this._iframe && this._iframe.contentWindow) {
         this._iframe.contentWindow.postMessage(JSON.stringify({ event: 'listening' }), '*')
+        setTimeout(() => this._applyCaptionsState(), 600)
       }
     }
 
@@ -138,13 +206,7 @@ export default class TVPlayer extends Lightning.Component {
     }
 
     if (this._iframe) {
-      if (this._iframe.contentWindow) {
-        this._iframe.contentWindow.postMessage(
-          JSON.stringify({ event: 'command', func: 'stopVideo', args: [] }),
-          '*',
-        )
-      }
-
+      this._sendPlayerCommand('stopVideo', [])
       if (this._iframe.parentNode) {
         this._iframe.parentNode.removeChild(this._iframe)
       }
@@ -165,9 +227,7 @@ export default class TVPlayer extends Lightning.Component {
     this._clearTimer()
 
     this._timer = setTimeout(() => {
-      this.tag('Controls').patch({
-        smooth: { alpha: 0 },
-      })
+      this.tag('Controls').alpha = 0
       this._timer = null
     }, 4000)
   }
@@ -184,7 +244,39 @@ export default class TVPlayer extends Lightning.Component {
     if (this._isPlaying) {
       textNode.text.text = '↩ Volver   •   OK: Pausar   •   ◀ 15s ▶'
     } else {
-      textNode.text.text = '⏸ PAUSADO   •   OK: Reproducir   •   ↩ Volver'
+      textNode.text.text = '⏸ PAUSADO   •   OK: Reproducir   •   ◀ 15s ▶'
+    }
+
+    this.tag('Controls.CcPill').patch({
+      color: this._ccEnabled ? COLORS.FOCUS_WHITE : COLORS.BG_PANEL,
+      Label: {
+        text: {
+          text: this._ccEnabled ? '▲▼ CC: ACTIVADO' : '▲▼ CC: OFF',
+          textColor: this._ccEnabled ? COLORS.BG_BLACK : COLORS.TEXT_LIGHT,
+        },
+      },
+    })
+  }
+
+  _toggleCaptions() {
+    this._ccEnabled = !this._ccEnabled
+    this._updateControlsText()
+    this._wakeUpControls()
+
+    if (!this._ccEnabled) {
+      // Apagado instantáneo sin recargar el video
+      this._applyCaptionsState()
+      return
+    }
+
+    // Al encender CC: si el iframe se creó inicialmente con cc_load_policy=0,
+    // recargamos con cc_load_policy=1 conservando el segundo actual para cargar pistas automáticas (ASR)
+    if (!this._loadedWithCcPolicy) {
+      const resumeAt = this._duration > 0 && this._currentTime > 2 ? this._currentTime : 0
+      this._destroyIframe()
+      this._createIframe(resumeAt)
+    } else {
+      this._applyCaptionsState()
     }
   }
 
@@ -201,21 +293,19 @@ export default class TVPlayer extends Lightning.Component {
 
   _handleEnter() {
     this._isPlaying = !this._isPlaying
-
-    if (this._iframe && this._iframe.contentWindow) {
-      const command = this._isPlaying ? 'playVideo' : 'pauseVideo'
-      this._iframe.contentWindow.postMessage(
-        JSON.stringify({
-          event: 'command',
-          func: command,
-          args: [],
-        }),
-        '*',
-      )
-    }
-
+    this._sendPlayerCommand(this._isPlaying ? 'playVideo' : 'pauseVideo', [])
     this._updateControlsText()
     this._wakeUpControls()
+    return true
+  }
+
+  _handleUp() {
+    this._toggleCaptions()
+    return true
+  }
+
+  _handleDown() {
+    this._toggleCaptions()
     return true
   }
 
@@ -236,15 +326,24 @@ export default class TVPlayer extends Lightning.Component {
         this._currentTime = Math.min(this._currentTime, this._duration)
       }
 
-      this._iframe.contentWindow.postMessage(
-        JSON.stringify({ event: 'command', func: 'seekTo', args: [this._currentTime, true] }),
-        '*',
-      )
+      this._sendPlayerCommand('seekTo', [this._currentTime, true])
       this._wakeUpControls()
     }
   }
 
-  _handleKey() {
+  _handleKey(e) {
+    if (
+      e &&
+      (e.keyCode === 460 ||
+        e.keyCode === 10221 ||
+        e.key === 'Caption' ||
+        e.key === 'Subtitle' ||
+        e.key === 'c' ||
+        e.key === 'C')
+    ) {
+      this._toggleCaptions()
+      return true
+    }
     this._wakeUpControls()
     return false
   }

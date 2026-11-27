@@ -1,5 +1,5 @@
 import { Lightning } from '@lightningjs/sdk'
-import { COLORS, TYPOGRAPHY, BORDER_RADIUS } from '../constants/colors.js'
+import { COLORS, TYPOGRAPHY } from '../constants/colors.js'
 import { getOptimizedImageUrl } from '../utils.js'
 
 export default class VideoCard extends Lightning.Component {
@@ -8,21 +8,21 @@ export default class VideoCard extends Lightning.Component {
       w: 340,
       h: 191,
       rect: true,
-      color: COLORS.BG_CARD,
+      color: 0xff1e1e26,
       clipping: true,
 
       Fallback: {
         w: (w) => w,
         h: (h) => h,
         rect: true,
-        color: 0xff22222a,
+        color: 0xff22222c,
         Initials: {
           mount: 0.5,
           x: (w) => w / 2,
           y: (h) => h / 2,
           text: {
             text: '',
-            fontSize: 42,
+            fontSize: 40,
             fontStyle: 'bold',
             fontFace: TYPOGRAPHY.FONT_FAMILY,
             textColor: 0x44ffffff,
@@ -31,21 +31,24 @@ export default class VideoCard extends Lightning.Component {
       },
 
       Image: {
-        w: (w) => w,
-        h: (h) => h,
+        x: 0,
+        y: 0,
+        w: 340,
+        h: 191,
         alpha: 0.001,
       },
 
       BottomScrim: {
         x: 0,
-        y: (h) => h - 52,
+        y: (h) => h - 48,
         w: (w) => w,
-        h: 52,
+        h: 48,
         rect: true,
         colorTop: 0x00000000,
-        colorBottom: 0xb8000000,
+        colorBottom: 0xb0000000,
       },
 
+      // Badge sin shader RoundedRectangle para aliviar al máximo la GPU del televisor
       Badge: {
         mountX: 1,
         mountY: 1,
@@ -56,7 +59,6 @@ export default class VideoCard extends Lightning.Component {
         rect: true,
         color: COLORS.LIVE_BADGE,
         alpha: 0,
-        shader: { type: Lightning.shaders.RoundedRectangle, radius: BORDER_RADIUS.SMALL },
 
         Dot: {
           w: 6,
@@ -98,8 +100,6 @@ export default class VideoCard extends Lightning.Component {
   _showFallbackOnly() {
     this.tag('Image').alpha = 0
     this.tag('Fallback').alpha = 1
-    // Nota clave para TV: NO disparamos re-renderizados ni borrados de la grilla en tiempo de WebGL.
-    // Los borrados ya ocurrieron previamente en channelService antes de montar la vista.
     if (typeof this.onImageError === 'function') {
       this.onImageError()
     }
@@ -109,9 +109,35 @@ export default class VideoCard extends Lightning.Component {
     if (!data) return
 
     const oldSrc = this._finalSrc
+    const isLogoMode = Boolean(data.isLogoMode)
     this._fallbackText = data.fallbackText || data.altText || ''
     this.onClick = data.onClick
     this.onImageError = data.onImageError
+
+    const cardW = this.w || 340
+    const cardH = this.h || 191
+
+    // Ajustar geometría de la imagen: logo cuadrado centrado para On Demand vs 16:9 completo para Vivo/EPG
+    if (isLogoMode) {
+      const logoSize = 128
+      this.tag('Image').patch({
+        mount: 0.5,
+        x: Math.round(cardW / 2),
+        y: Math.round(cardH / 2),
+        w: logoSize,
+        h: logoSize,
+      })
+      this.tag('BottomScrim').alpha = 0
+    } else {
+      this.tag('Image').patch({
+        mount: 0,
+        x: 0,
+        y: 0,
+        w: cardW,
+        h: cardH,
+      })
+      this.tag('BottomScrim').alpha = 1
+    }
 
     const initials = this._fallbackText
       ? this._fallbackText
@@ -123,7 +149,10 @@ export default class VideoCard extends Lightning.Component {
       : 'TV'
     this.tag('Fallback.Initials').text.text = initials
 
-    const nextSrc = data.imageUrl ? getOptimizedImageUrl(data.imageUrl, 380, data.cacheKey) : ''
+    const targetImgWidth = isLogoMode ? 150 : 320
+    const nextSrc = data.imageUrl
+      ? getOptimizedImageUrl(data.imageUrl, targetImgWidth, data.cacheKey, 65)
+      : ''
 
     if (nextSrc) {
       if (oldSrc !== nextSrc || !this.tag('Image').src) {

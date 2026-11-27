@@ -7,7 +7,19 @@ export const getFreshImage = (url, dateString) => {
   return `${url}${separator}t=${parsed}`
 }
 
-export const getOptimizedImageUrl = (url, width = 400, dateString = '') => {
+export const formatBannerUrl = (bannerUrl) => {
+  if (!bannerUrl) return ''
+  const base = bannerUrl.split('=')[0]
+  return `${base}=w1060-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj`
+}
+
+/**
+ * Optimiza imágenes para Smart TV:
+ * - Reduce resolución al tamaño real de cada componente (ahorro masivo de VRAM)
+ * - Usa JPEG comprimido (decodificación mucho más liviana en CPUs de TV que WebP)
+ * - Fuerza cabeceras CORS válidas mediante wsrv.nl para no romper texturas WebGL
+ */
+export const getOptimizedImageUrl = (url, width = 320, dateString = '', quality = 68) => {
   if (!url) return ''
 
   let src = url.replace(/(maxresdefault|hqdefault|sddefault)\.jpg/i, 'mqdefault.jpg')
@@ -21,7 +33,7 @@ export const getOptimizedImageUrl = (url, width = 400, dateString = '') => {
     src.indexOf('ggpht.com') !== -1 ||
     src.indexOf('googleusercontent.com') !== -1
   ) {
-    return `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=${width}&output=webp`
+    return `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=${width}&q=${quality}&output=jpg`
   }
 
   return src
