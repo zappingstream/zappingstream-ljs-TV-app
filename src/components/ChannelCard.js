@@ -159,7 +159,7 @@ export default class ChannelCard extends Lightning.Component {
     this.tag('Body.Thumb').item = {
       imageUrl: rawThumb,
       isLogoMode: !isLiveCard,
-      cacheKey: isLiveCard ? channel.LastActivityAt : '',
+      cacheKey: isLiveCard ? channel.LastActivityAt || 'live' : '',
       altText: mainActive ? mainActive.Title : channel.ChannelName,
       fallbackText: channel.ChannelName,
       isLive: Boolean(isLiveCard && mainActive.Live !== false),

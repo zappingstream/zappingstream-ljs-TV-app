@@ -1,4 +1,4 @@
-import { isSameLocalDay } from '../utils.js'
+import { bumpImageCacheVersion, isSameLocalDay } from '../utils.js'
 
 const API_URL = 'https://zappingstream-api.vercel.app/channels'
 
@@ -330,10 +330,12 @@ export const getChannels = async (options = {}) => {
   if (forceRefresh) {
     verifiedVideoIds.clear()
     validatedDayKeys.clear()
+    bumpImageCacheVersion()
   }
 
   try {
-    const response = await fetch(API_URL)
+    const freshUrl = `${API_URL}?_t=${Date.now()}`
+    const response = await fetch(freshUrl, { cache: 'no-store' })
 
     if (!response.ok) {
       throw new Error(`Error HTTP: ${response.status} - ${response.statusText}`)

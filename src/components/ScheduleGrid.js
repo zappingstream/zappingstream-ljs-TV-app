@@ -241,7 +241,7 @@ class EpgEvent extends Lightning.Component {
     this.tag('CardBody.VideoWrapper').item = {
       imageUrl: rawImageUrl,
       isLogoMode: !hasStreamThumb,
-      cacheKey: ev.Live ? ev.channel.LastActivityAt : '',
+      cacheKey: ev.Live ? ev.channel.LastActivityAt || 'live' : '',
       altText: ev.Title,
       fallbackText: ev.channel.ChannelName,
       isLive: Boolean(ev.Live),

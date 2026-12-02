@@ -5,7 +5,7 @@ import {
   purgeDeletedFromChannels,
 } from './services/channelService.js'
 import { getProvinces } from './services/provinceService.js'
-import { COLORS } from './constants/colors.js'
+import { COLORS, TYPOGRAPHY } from './constants/colors.js'
 import AppHeader from './components/AppHeader.js'
 import AppFooter from './components/AppFooter.js'
 import HeroBanner from './components/HeroBanner.js'
@@ -100,6 +100,38 @@ export default class App extends Lightning.Component {
           y: 1032,
           zIndex: 15,
         },
+
+        RefreshToast: {
+          mountX: 1,
+          x: 1856,
+          y: 112,
+          w: 360,
+          h: 48,
+          alpha: 0,
+          zIndex: 25,
+          rect: true,
+          color: 0xf0141418,
+          Accent: {
+            x: 0,
+            y: 0,
+            w: 5,
+            h: 48,
+            rect: true,
+            color: COLORS.NETFLIX_RED,
+          },
+          Label: {
+            mountY: 0.5,
+            x: 20,
+            y: 25,
+            text: {
+              text: '',
+              fontSize: 18,
+              fontStyle: 'bold',
+              fontFace: TYPOGRAPHY.FONT_FAMILY,
+              textColor: COLORS.TEXT_WHITE,
+            },
+          },
+        },
       },
 
       Overlays: {
@@ -139,6 +171,10 @@ export default class App extends Lightning.Component {
     this._cityProvinceMap = {}
 
     this._isLoadingChannels = true
+    this._isSilentRefreshing = false
+    this._lastFetchedAt = 0
+    this._pendingAutoRefresh = false
+    this._toastTimer = null
     this._searchText = ''
     this._selectedProvince = ''
     this._selectedCity = ''
@@ -171,6 +207,7 @@ export default class App extends Lightning.Component {
       this.tag('Overlays.Info').alpha = 0
       this.tag('Overlays.Info').visible = false
       this._refocus()
+      this._checkPendingRefreshOnHome()
     }
 
     this.tag('Overlays.Player').onClose = () => {
@@ -180,19 +217,130 @@ export default class App extends Lightning.Component {
       this.tag('Main').alpha = 1
       this.tag('Background').alpha = 1
       this._refocus()
+      this._checkPendingRefreshOnHome()
     }
+
+    // Auto-actualización cada 5 minutos estando en Home (y al despertar el TV de standby)
+    const AUTO_REFRESH_MS = 5 * 60 * 1000
+    this._autoRefreshInterval = setInterval(() => {
+      if (this._isOnHomeScreen()) {
+        this._silentRefreshChannels()
+      } else {
+        this._pendingAutoRefresh = true
+      }
+    }, AUTO_REFRESH_MS)
+
+    this._onVisibilityWake = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') return
+      if (this._lastFetchedAt > 0 && Date.now() - this._lastFetchedAt >= AUTO_REFRESH_MS) {
+        if (this._isOnHomeScreen()) {
+          this._silentRefreshChannels()
+        } else {
+          this._pendingAutoRefresh = true
+        }
+      }
+    }
+    document.addEventListener('visibilitychange', this._onVisibilityWake)
+    window.addEventListener('focus', this._onVisibilityWake)
 
     this._fetchChannels(false)
     this._fetchProvinces()
   }
 
+  _detach() {
+    if (this._autoRefreshInterval) {
+      clearInterval(this._autoRefreshInterval)
+      this._autoRefreshInterval = null
+    }
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer)
+      this._toastTimer = null
+    }
+    if (this._onVisibilityWake) {
+      document.removeEventListener('visibilitychange', this._onVisibilityWake)
+      window.removeEventListener('focus', this._onVisibilityWake)
+    }
+  }
+
+  _isOnHomeScreen() {
+    return (
+      (this._focusedSection === 'content' || this._focusedSection === 'header') &&
+      !this._isLoadingChannels &&
+      !this._isSilentRefreshing
+    )
+  }
+
+  _checkPendingRefreshOnHome() {
+    const AUTO_REFRESH_MS = 5 * 60 * 1000
+    const isStale = this._lastFetchedAt > 0 && Date.now() - this._lastFetchedAt >= AUTO_REFRESH_MS
+    if ((this._pendingAutoRefresh || isStale) && this._isOnHomeScreen()) {
+      this._pendingAutoRefresh = false
+      this._silentRefreshChannels()
+    }
+  }
+
+  _showRefreshToast(message, persistent = false, accentColor = COLORS.NETFLIX_RED) {
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer)
+      this._toastTimer = null
+    }
+
+    const boxW = Math.max(260, Math.round(message.length * 10.2) + 44)
+    this.tag('Main.RefreshToast').patch({
+      w: boxW,
+      alpha: 1,
+      Accent: { color: accentColor },
+      Label: { text: { text: message } },
+    })
+
+    if (!persistent) {
+      this._toastTimer = setTimeout(() => {
+        this.tag('Main.RefreshToast').alpha = 0
+        this._toastTimer = null
+      }, 3500)
+    }
+  }
+
+  /**
+   * Actualiza los canales en segundo plano sin ocultar la pantalla ni perder el foco del control remoto
+   */
+  async _silentRefreshChannels() {
+    if (this._isLoadingChannels || this._isSilentRefreshing) return
+    this._isSilentRefreshing = true
+    this._pendingAutoRefresh = false
+    this._showRefreshToast('↻ Actualizando programación...', true, COLORS.ACCENT_BLUE)
+    this._updateHeaderAndFooterOnly()
+
+    try {
+      const freshChannels = await getChannels({ forceRefresh: true })
+      this._allChannels = freshChannels
+      this._lastFetchedAt = Date.now()
+      this._filterChannelsArray()
+
+      if (this._focusedSection !== 'player') {
+        this._updateUI()
+        this._refocus()
+      }
+      this._showRefreshToast('✓ Programación actualizada', false, COLORS.NETFLIX_RED)
+    } catch (err) {
+      console.error('Error en auto-actualización:', err)
+      this._showRefreshToast('⚠ Actualice la data desde "Actualizar"', true, COLORS.NETFLIX_RED)
+    } finally {
+      this._isSilentRefreshing = false
+      this._updateHeaderAndFooterOnly()
+    }
+  }
+
   async _fetchChannels(forceRefresh = false) {
     try {
       this._isLoadingChannels = true
+      this._pendingAutoRefresh = false
+      this.tag('Main.RefreshToast').alpha = 0
       this._updateUI()
 
       const freshChannels = await getChannels({ forceRefresh })
       this._allChannels = freshChannels
+      this._lastFetchedAt = Date.now()
       this._filterChannelsArray()
 
       if (this._channels.length > 0 && this._focusedSection === 'header' && !forceRefresh) {
@@ -448,6 +596,16 @@ export default class App extends Lightning.Component {
       cardsSection.visible = false
     }
 
+    this._updateHeaderAndFooterOnly(canalesEnVivo.length)
+  }
+
+  _updateHeaderAndFooterOnly(liveCountOverride = null) {
+    const busy = Boolean(this._isLoadingChannels || this._isSilentRefreshing)
+    const liveCount =
+      typeof liveCountOverride === 'number'
+        ? liveCountOverride
+        : this._channels.filter((c) => c.Actives && Object.keys(c.Actives).length > 0).length
+
     this.tag('Main.Header').config = {
       searchText: this._searchText,
       viewMode: this._viewMode,
@@ -455,7 +613,7 @@ export default class App extends Lightning.Component {
       selectedCity: this._selectedCity,
       provinces: this._provincesList,
       cities: this._citiesList,
-      isRefreshing: this._isLoadingChannels,
+      isRefreshing: busy,
       callbacks: {
         onViewModeChange: (mode) => {
           if (mode === 'cards' && this._cameFromChannelJump) {
@@ -529,9 +687,9 @@ export default class App extends Lightning.Component {
 
     this.tag('Main.Footer').config = {
       viewMode: this._viewMode,
-      liveCount: canalesEnVivo.length,
+      liveCount,
       totalCount: this._channels.length,
-      isRefreshing: this._isLoadingChannels,
+      isRefreshing: busy,
     }
   }
 
@@ -688,6 +846,7 @@ export default class App extends Lightning.Component {
       this._previousFocus === 'content' && this._channels.length > 0 ? 'content' : 'header'
     this._updateUI()
     this._refocus()
+    this._checkPendingRefreshOnHome()
   }
 
   $closeSelectModal() {
@@ -697,6 +856,7 @@ export default class App extends Lightning.Component {
       this._previousFocus === 'content' && this._channels.length > 0 ? 'content' : 'header'
     this._updateUI()
     this._refocus()
+    this._checkPendingRefreshOnHome()
   }
 
   _handleUp() {

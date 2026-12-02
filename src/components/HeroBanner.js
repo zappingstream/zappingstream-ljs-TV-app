@@ -310,7 +310,7 @@ export default class HeroBanner extends Lightning.Component {
       ? getOptimizedImageUrl(
           rawBackdrop,
           isBannerPhoto ? 640 : 480,
-          isLive ? channel.LastActivityAt : '',
+          isLive ? channel.LastActivityAt || 'live' : '',
           66,
         )
       : ''

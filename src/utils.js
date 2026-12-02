@@ -1,10 +1,18 @@
+let manualRefreshVersion = 0
+
+export const bumpImageCacheVersion = () => {
+  manualRefreshVersion++
+}
+
 export const getFreshImage = (url, dateString) => {
   if (!url) return ''
-  if (!dateString) return url
-  const parsed = new Date(dateString).getTime()
-  if (isNaN(parsed)) return url
+  // Ventana estable de 5 minutos para vivos (o más reciente si LastActivityAt cambió hace segundos)
+  const fiveMinBucket = Math.floor(Date.now() / (5 * 60 * 1000))
+  const parsed = dateString ? new Date(dateString).getTime() : 0
+  const datePart = !isNaN(parsed) && parsed > 0 ? parsed : 0
+  const token = `${datePart}_${fiveMinBucket}_${manualRefreshVersion}`
   const separator = url.indexOf('?') !== -1 ? '&' : '?'
-  return `${url}${separator}t=${parsed}`
+  return `${url}${separator}t=${token}`
 }
 
 export const formatBannerUrl = (bannerUrl) => {
@@ -14,17 +22,23 @@ export const formatBannerUrl = (bannerUrl) => {
 }
 
 /**
- * Optimiza imágenes para Smart TV:
- * - Reduce resolución al tamaño real de cada componente (ahorro masivo de VRAM)
- * - Usa JPEG comprimido (decodificación mucho más liviana en CPUs de TV que WebP)
- * - Fuerza cabeceras CORS válidas mediante wsrv.nl para no romper texturas WebGL
+ * Optimiza imágenes para Smart TV y evita miniaturas congeladas en radios 24/7:
+ * - En zappingstream.com (web) el navegador pide directo a YouTube; en TV pasamos por wsrv.nl (WebGL CORS).
+ * - wsrv.nl cachea por defecto hasta 1 año si la URL no cambia, y en radios 24/7 LastActivityAt no cambia.
+ * - Agregamos una ventana temporal estable (5 min en vivos, 1 h en logos/portadas + botón Actualizar)
+ *   para romper la caché vieja de wsrv.nl sin recargar texturas mientras se hace scroll.
  */
 export const getOptimizedImageUrl = (url, width = 320, dateString = '', quality = 68) => {
   if (!url) return ''
 
-  let src = url.replace(/(maxresdefault|hqdefault|sddefault)\.jpg/i, 'mqdefault.jpg')
+  let src = url.replace(/(maxresdefault|hqdefault|sddefault)(_live)?\.jpg/i, 'mqdefault$2.jpg')
+
   if (dateString) {
     src = getFreshImage(src, dateString)
+  } else {
+    const hourBucket = Math.floor(Date.now() / (60 * 60 * 1000))
+    const separator = src.indexOf('?') !== -1 ? '&' : '?'
+    src = `${src}${separator}t=${hourBucket}_${manualRefreshVersion}`
   }
 
   if (

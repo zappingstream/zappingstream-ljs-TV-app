@@ -147,11 +147,14 @@ export default class AppHeader extends Lightning.Component {
         color: 0x22ffffff,
       },
       Logo: {
-        x: 64,
-        y: 10,
-        w: 124,
-        h: 76,
-        src: Utils.asset('images/logo.png'),
+        x: 60,
+        y: 9,
+        w: 149,
+        h: 78,
+        src:
+          window.location && window.location.protocol.indexOf('http') === 0
+            ? `${Utils.asset('images/logo.png')}?v=2`
+            : Utils.asset('images/logo.png'),
       },
       Controls: {
         x: 0,
@@ -159,19 +162,19 @@ export default class AppHeader extends Lightning.Component {
         ModeCards: {
           type: NavPill,
           ref: 'ModeCards',
-          x: 216,
-          w: 132,
+          x: 226,
+          w: 128,
           variant: 'tab',
         },
         ModeGrid: {
           type: NavPill,
           ref: 'ModeGrid',
-          x: 358,
-          w: 214,
+          x: 364,
+          w: 210,
           variant: 'tab',
         },
         Sep1: {
-          x: 588,
+          x: 590,
           y: 11,
           w: 1,
           h: 28,
