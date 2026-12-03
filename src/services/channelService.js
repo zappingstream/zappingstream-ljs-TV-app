@@ -335,7 +335,7 @@ export const getChannels = async (options = {}) => {
 
   try {
     const freshUrl = `${API_URL}?_t=${Date.now()}`
-    const response = await fetch(freshUrl, { cache: 'no-store' })
+    const response = await fetch(freshUrl)
 
     if (!response.ok) {
       throw new Error(`Error HTTP: ${response.status} - ${response.statusText}`)

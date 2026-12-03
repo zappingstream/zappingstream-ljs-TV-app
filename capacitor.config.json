@@ -3,7 +3,7 @@
   "appName": "Zapping Stream",
   "webDir": "build",
   "server": {
-    "hostname": "zappingstream.com",
+    "hostname": "tv.zappingstream.com",
     "androidScheme": "https"
   }
 }

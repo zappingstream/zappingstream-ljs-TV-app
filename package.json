@@ -12,7 +12,7 @@
   },
   "scripts": {
     "prepare": "husky install",
-    "build": "lng build",
+    "build": "lng build --es5 --es6",
     "postbuild": "node scripts/cacheBustBuild.js",
     "start": "lng start"
   },

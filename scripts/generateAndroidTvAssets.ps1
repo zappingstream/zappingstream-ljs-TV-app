@@ -57,7 +57,7 @@ function Save-CenteredGraphic {
   $bmp.Dispose()
 }
 
-# 1. Banner oficial Android TV / Google TV (320x180 xhdpi)
+# 1. Banner oficial Android TV / Google TV (320x180)
 Save-CenteredGraphic -OutPath (Join-Path $resDir "drawable-xhdpi\tv_banner.png") -Width 320 -Height 180 -PaddingRatio 0.86 -AddRedBar $true
 Save-CenteredGraphic -OutPath (Join-Path $resDir "drawable\tv_banner.png") -Width 320 -Height 180 -PaddingRatio 0.86 -AddRedBar $true
 
@@ -78,5 +78,15 @@ foreach ($entry in $densities.GetEnumerator()) {
   Save-CenteredGraphic -OutPath (Join-Path $folder "ic_launcher_foreground.png") -Width $size -Height $size -PaddingRatio 0.66
 }
 
+# 3. Reemplazar el splash por defecto de Capacitor por el splash oscuro #141414 con logo Zapping Stream
+Save-CenteredGraphic -OutPath (Join-Path $resDir "drawable\splash.png") -Width 1280 -Height 720 -PaddingRatio 0.38
+$splashFolders = @(
+  "drawable-land-mdpi", "drawable-land-hdpi", "drawable-land-xhdpi", "drawable-land-xxhdpi", "drawable-land-xxxhdpi",
+  "drawable-port-mdpi", "drawable-port-hdpi", "drawable-port-xhdpi", "drawable-port-xxhdpi", "drawable-port-xxxhdpi"
+)
+foreach ($sf in $splashFolders) {
+  Save-CenteredGraphic -OutPath (Join-Path $resDir "$sf\splash.png") -Width 1280 -Height 720 -PaddingRatio 0.38
+}
+
 $srcImg.Dispose()
-Write-Output "Assets de Android TV (tv_banner 320x180 e iconos) generados correctamente."
+Write-Output "Assets de Android TV (tv_banner, iconos y splash Zapping Stream) generados correctamente."
