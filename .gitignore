@@ -72,3 +72,11 @@ build
 author-signature.xml
 signature1.xml
 ZappingStream.wgt
+
+# Android signing & local SDK paths
+*.keystore
+*.jks
+keystore.properties
+android/local.properties
+*.apk
+*.aab

@@ -1,4 +1,4 @@
-name: Compilar App Android (100% en la Nube)
+name: Compilar App Android TV (Google TV)
 
 on:
   workflow_dispatch:
@@ -16,41 +16,40 @@ jobs:
         with:
           node-version: '22'
 
-      - name: 3. Instalar dependencias base
+      - name: 3. Instalar dependencias
         run: npm install
 
-      - name: 4. Compilar Lightning JS al vuelo
-        # Usa npx para descargar el CLI temporalmente y compilar
-        run: npx @lightningjs/cli build
+      - name: 4. Compilar aplicación web Lightning JS + Cache Busting
+        run: |
+          npx @lightningjs/cli build
+          node scripts/cacheBustBuild.js
 
-      - name: 5. Configurar Java JDK
-        uses: actions/setup-java@v3
+      - name: 5. Configurar Java JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
-          java-version: '21'
+          java-version: '17'
 
-      - name: 6. Instalar herramientas de Capacitor en el servidor
-        # Instala el puente nativo solo en este entorno de ejecución
-        run: npm install @capacitor/cli @capacitor/android
+      - name: 6. Sincronizar assets web con proyecto Android TV (com.zappingstream.tv)
+        run: npx cap sync android
 
-      - name: 7. Inicializar y crear plataforma Android
-        # Genera la configuración y la carpeta 'android' temporal
-        run: |
-          if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
-            # Si no existe el config, lo crea apuntando a la carpeta de Lightning (usualmente 'dist' o 'build')
-            npx cap init ZappingApp com.zapping.app --web-dir build
-          fi
-          npx cap add android
-          npx cap sync android
-
-      - name: 8. Compilar el APK con Gradle
+      - name: 7. Generar keystore de CI y compilar APK firmado para Android TV
         working-directory: ./android
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS || 'zapping-ci-release' }}
         run: |
+          keytool -genkeypair -v -keystore app/zappingstream-tv-release.jks -alias zappingstream_tv -keyalg RSA -keysize 2048 -validity 10000 -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=Zapping Stream, OU=TV, O=ZappingStream, L=Buenos Aires, S=Buenos Aires, C=AR"
+          cat <<EOF > ../keystore.properties
+          storeFile=zappingstream-tv-release.jks
+          storePassword=$KS_PASS
+          keyAlias=zappingstream_tv
+          keyPassword=$KS_PASS
+          EOF
           chmod +x ./gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
-      - name: 9. Subir el APK final
+      - name: 8. Subir APK firmado para Android TV
         uses: actions/upload-artifact@v4
         with:
-          name: zapping-app-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: ZappingStream-AndroidTV
+          path: android/app/build/outputs/apk/release/app-release.apk

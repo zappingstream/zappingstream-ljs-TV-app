@@ -1,0 +1,9 @@
+{
+  "appId": "com.zappingstream.tv",
+  "appName": "Zapping Stream",
+  "webDir": "build",
+  "server": {
+    "hostname": "zappingstream.com",
+    "androidScheme": "https"
+  }
+}

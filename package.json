@@ -2,7 +2,6 @@
   "name": "com.domain.app.ZappingStream",
   "description": "ZappingStream",
   "dependencies": {
-    "@capacitor/app": "^8.1.0",
     "@lightningjs/sdk": "^5.5.7"
   },
   "lint-staged": {
@@ -19,6 +18,10 @@
   },
   "devDependencies": {
     "@babel/core": "^7.7.2",
+    "@capacitor/android": "^5.7.8",
+    "@capacitor/app": "^5.0.8",
+    "@capacitor/cli": "^5.7.8",
+    "@capacitor/core": "^5.7.8",
     "babel-eslint": "^10.0.3",
     "eslint": "^8.21.0",
     "eslint-config-prettier": "^8.5.0",
