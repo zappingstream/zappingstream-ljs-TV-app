@@ -4,6 +4,7 @@ import {
   prevalidateAllScheduleChannels,
   purgeDeletedFromChannels,
 } from './services/channelService.js'
+import { stopVideoPreview } from './services/previewPlayer.js'
 import { getProvinces } from './services/provinceService.js'
 import { COLORS, TYPOGRAPHY } from './constants/colors.js'
 import AppHeader from './components/AppHeader.js'
@@ -16,6 +17,7 @@ import ScheduleGrid from './components/ScheduleGrid.js'
 import ChannelCategoryRow from './components/ChannelCategoryRow.js'
 import SearchModal from './components/SearchModal.js'
 import SelectModal from './components/SelectModal.js'
+import StreamPickerModal from './components/StreamPickerModal.js'
 
 export default class App extends Lightning.Component {
   static getFonts() {
@@ -158,6 +160,12 @@ export default class App extends Lightning.Component {
           alpha: 0,
           visible: false,
           zIndex: 36,
+        },
+        StreamPicker: {
+          type: StreamPickerModal,
+          alpha: 0,
+          visible: false,
+          zIndex: 37,
         },
       },
     }
@@ -434,13 +442,17 @@ export default class App extends Lightning.Component {
   $onChannelFocused(channel) {
     if (!channel) return
     const provinceName = channel.ChannelCity ? this._cityProvinceMap[channel.ChannelCity] || '' : ''
+    const allowVideoPreview =
+      this._viewMode === 'cards' && this._focusedSection === 'content' && !this._isLoadingChannels
     this.tag('Main.Content.CardsSection.Hero').featured = {
       channel,
       provinceName,
+      allowVideoPreview,
     }
   }
 
   _openInfoModal(channelOrNull = null) {
+    stopVideoPreview()
     this._previousFocus = this._focusedSection
     this._focusedSection = 'modal'
 
@@ -616,6 +628,7 @@ export default class App extends Lightning.Component {
       isRefreshing: busy,
       callbacks: {
         onViewModeChange: (mode) => {
+          stopVideoPreview()
           if (mode === 'cards' && this._cameFromChannelJump) {
             this._cameFromChannelJump = false
             this._searchText = this._savedSearchBeforeJump || ''
@@ -629,6 +642,7 @@ export default class App extends Lightning.Component {
           this._refocus()
         },
         onSearchClick: () => {
+          stopVideoPreview()
           this._previousFocus = this._focusedSection
           this._focusedSection = 'search'
           this.tag('Overlays.Search').visible = true
@@ -640,6 +654,7 @@ export default class App extends Lightning.Component {
           this._refocus()
         },
         onProvinceClick: () => {
+          stopVideoPreview()
           this._previousFocus = this._focusedSection
           this._focusedSection = 'select'
           this.tag('Overlays.Select').visible = true
@@ -661,6 +676,7 @@ export default class App extends Lightning.Component {
         },
         onCityClick: () => {
           if (!this._citiesList || this._citiesList.length === 0) return
+          stopVideoPreview()
           this._previousFocus = this._focusedSection
           this._focusedSection = 'select'
           this.tag('Overlays.Select').visible = true
@@ -699,6 +715,7 @@ export default class App extends Lightning.Component {
    */
   _openChannelTransmissions(channel) {
     if (!channel || !channel.ChannelName) return
+    stopVideoPreview()
     if (!this._cameFromChannelJump) {
       this._savedSearchBeforeJump = this._searchText
       this._savedRowBeforeJump = this._contentRowIndex
@@ -790,6 +807,7 @@ export default class App extends Lightning.Component {
 
   _openPlayer(url, videoMeta = null) {
     if (!url) return
+    stopVideoPreview()
     const match = url.match(/v=([^&]+)/)
     if (match && match[1]) {
       const videoId = match[1]
@@ -815,28 +833,35 @@ export default class App extends Lightning.Component {
   }
 
   $onSelectStream(data) {
+    stopVideoPreview()
     const { channel, activeVideos } = data
     this._previousFocus = this._focusedSection
-    this._focusedSection = 'select'
-    this.tag('Overlays.Select').visible = true
-    this.tag('Overlays.Select').alpha = 1
-    this.tag('Overlays.Select').config = {
-      title: `${channel.ChannelName} — En vivo`,
-      options: activeVideos.map((v) => ({
-        label: (v.IsPremiere ? '★ ' : '● ') + (v.Title || channel.ChannelName),
-        value: v.VideoId,
-      })),
-      onSelect: (videoId) => {
-        const chosen = activeVideos.find((v) => v.VideoId === videoId) || null
-        this.tag('Overlays.Select').alpha = 0
-        this.tag('Overlays.Select').visible = false
-        this._openPlayer(
-          `https://www.youtube.com/watch?v=${videoId}`,
-          chosen ? { ...chosen, Live: chosen.Live !== false } : null,
-        )
+    this._focusedSection = 'streamPicker'
+    this.tag('Overlays.StreamPicker').visible = true
+    this.tag('Overlays.StreamPicker').alpha = 1
+    this.tag('Overlays.StreamPicker').config = {
+      channel,
+      activeVideos,
+      onSelect: (chosen) => {
+        this.tag('Overlays.StreamPicker').alpha = 0
+        this.tag('Overlays.StreamPicker').visible = false
+        this._openPlayer(`https://www.youtube.com/watch?v=${chosen.VideoId}`, {
+          ...chosen,
+          Live: chosen.Live !== false,
+        })
       },
     }
     this._refocus()
+  }
+
+  $closeStreamPickerModal() {
+    this.tag('Overlays.StreamPicker').alpha = 0
+    this.tag('Overlays.StreamPicker').visible = false
+    this._focusedSection =
+      this._previousFocus === 'content' && this._channels.length > 0 ? 'content' : 'header'
+    this._updateUI()
+    this._refocus()
+    this._checkPendingRefreshOnHome()
   }
 
   $closeSearchModal() {
@@ -864,10 +889,11 @@ export default class App extends Lightning.Component {
       const liveRow = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider.CardsLive')
       if (this._viewMode === 'cards' && this._contentRowIndex === 1 && liveRow.visible) {
         this._contentRowIndex = 0
-        this._syncRailsScroll(false)
+        this._syncRailsScroll()
         this._refocus()
         return true
       }
+      stopVideoPreview()
       this._focusedSection = 'header'
       this._refocus()
       return true
@@ -888,7 +914,7 @@ export default class App extends Lightning.Component {
       const demandRow = this.tag('Main.Content.CardsSection.RailsViewport.RailsSlider.CardsDemand')
       if (this._contentRowIndex === 0 && demandRow.visible) {
         this._contentRowIndex = 1
-        this._syncRailsScroll(false)
+        this._syncRailsScroll()
         this._refocus()
         return true
       }
@@ -901,6 +927,7 @@ export default class App extends Lightning.Component {
   _getFocused() {
     if (this._focusedSection === 'search') return this.tag('Overlays.Search')
     if (this._focusedSection === 'select') return this.tag('Overlays.Select')
+    if (this._focusedSection === 'streamPicker') return this.tag('Overlays.StreamPicker')
     if (this._focusedSection === 'modal') return this.tag('Overlays.Info')
     if (this._focusedSection === 'player') return this.tag('Overlays.Player')
     if (this._focusedSection === 'header') return this.tag('Main.Header')
@@ -947,6 +974,7 @@ export default class App extends Lightning.Component {
     }
 
     if (this._focusedSection === 'content') {
+      stopVideoPreview()
       this._focusedSection = 'header'
       this._refocus()
       return true

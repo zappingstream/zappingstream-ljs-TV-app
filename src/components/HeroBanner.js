@@ -1,6 +1,7 @@
 import { Lightning } from '@lightningjs/sdk'
 import { COLORS, TYPOGRAPHY } from '../constants/colors.js'
 import { formatBannerUrl, getOptimizedImageUrl } from '../utils.js'
+import { scheduleVideoPreview, stopVideoPreview } from '../services/previewPlayer.js'
 
 export default class HeroBanner extends Lightning.Component {
   static _template() {
@@ -94,7 +95,7 @@ export default class HeroBanner extends Lightning.Component {
             fontFace: TYPOGRAPHY.FONT_FAMILY,
             textColor: COLORS.TEXT_GRAY,
             maxLines: 1,
-            wordWrapWidth: 740,
+            wordWrapWidth: 610,
             textOverflow: 'ellipsis',
           },
         },
@@ -115,7 +116,7 @@ export default class HeroBanner extends Lightning.Component {
             fontFace: TYPOGRAPHY.FONT_FAMILY,
             textColor: COLORS.TEXT_WHITE,
             maxLines: 1,
-            wordWrapWidth: 860,
+            wordWrapWidth: 710,
             textOverflow: 'ellipsis',
           },
         },
@@ -129,7 +130,7 @@ export default class HeroBanner extends Lightning.Component {
             fontFace: TYPOGRAPHY.FONT_FAMILY,
             textColor: COLORS.TEXT_LIGHT,
             maxLines: 2,
-            wordWrapWidth: 880,
+            wordWrapWidth: 760,
             lineHeight: 34,
             textOverflow: 'ellipsis',
           },
@@ -143,7 +144,7 @@ export default class HeroBanner extends Lightning.Component {
             fontFace: TYPOGRAPHY.FONT_FAMILY,
             textColor: COLORS.TEXT_GRAY,
             maxLines: 2,
-            wordWrapWidth: 860,
+            wordWrapWidth: 760,
             lineHeight: 28,
             textOverflow: 'ellipsis',
           },
@@ -198,20 +199,34 @@ export default class HeroBanner extends Lightning.Component {
       clearTimeout(this._backdropTimer)
       this._backdropTimer = null
     }
+    stopVideoPreview()
   }
 
   set featured(data) {
     if (!data || !data.channel) {
       this.alpha = 0
+      stopVideoPreview()
       return
     }
 
     this.alpha = 1
-    const { channel, provinceName = '' } = data
+    const { channel, provinceName = '', allowVideoPreview = true } = data
     const actives = channel.ActiveList || Object.values(channel.Actives || {})
     const mainActive = actives.length > 0 ? actives[0] : null
     const isLive = Boolean(mainActive)
     const isPremiere = Boolean(mainActive && mainActive.IsPremiere)
+
+    // Programar vista previa de video en vivo por 10 segundos cubriendo exactamente el ArtworkWrap completo (x: 840, w: 1080)
+    if (allowVideoPreview && isLive && mainActive.VideoId) {
+      scheduleVideoPreview({
+        videoId: mainActive.VideoId,
+        rect: { x: 840, y: 96, w: 1080, h: 350 },
+        cinematicFade: true,
+        delayMs: 1500,
+      })
+    } else {
+      stopVideoPreview()
+    }
 
     let badgeText = 'ON DEMAND'
     let badgeColor = COLORS.BG_ELEVATED
